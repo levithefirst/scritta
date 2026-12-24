@@ -6,30 +6,35 @@ import {FHE, ebool, euint64} from "@fhevm/solidity/lib/FHE.sol";
 /// @title ScrittaNetting
 /// @notice Reusable confidential multilateral clearing for N mutually untrusting parties.
 ///
-/// A Book holds bilateral obligations whose amounts are encrypted. Each entry counts only after
-/// both sides submitted the same encrypted amount. Netting then runs on ciphertext and yields,
-/// per party, an encrypted net payable and an encrypted net receivable, plus encrypted totals.
+/// A Book holds one entry per pair of parties. Each entry carries two encrypted amounts, one for
+/// each direction, so neither the size nor the direction of a debt is visible. A pair that owes
+/// nothing in one direction, or in both, submits an encrypted zero that looks like any amount.
+///
+/// An entry counts only after both sides submitted the same two encrypted amounts. Netting then
+/// runs on ciphertext and yields, per party, an encrypted net payable and an encrypted net
+/// receivable, plus encrypted totals.
 ///
 /// The library never makes an amount publicly decryptable. The only value it exposes is one
-/// "the two sides agree" bit per confirmed entry, so a mismatch can be refused in the open.
+/// "the two sides agree" bit per answered entry, so a mismatch can be refused in the open.
 ///
 /// Importing contracts own access control, deadlines and settlement. Every function is internal,
 /// so the library is compiled into the importing contract and FHE permissions belong to it.
 library ScrittaNetting {
     enum EntryStatus {
         None,
-        Proposed, // one side submitted an encrypted amount
+        Proposed, // one side submitted its two encrypted amounts
         AwaitingMatch, // both sides submitted, the match bit waits for its KMS proof
         Confirmed, // both sides agree, the entry counts in netting
         Refused // never counts
     }
 
     struct Entry {
-        uint8 debtor; // participant index
-        uint8 creditor; // participant index
+        uint8 low; // the participant of the pair with the smaller index
+        uint8 high; // the other participant
         uint8 proposer; // participant index
         EntryStatus status;
-        euint64 amount;
+        euint64 lowOwes; // what low owes high
+        euint64 highOwes; // what high owes low
         ebool matched;
     }
 
@@ -37,7 +42,7 @@ library ScrittaNetting {
         address[] participants;
         mapping(address => uint256) position; // index + 1, 0 means not a participant
         Entry[] entries;
-        mapping(uint256 => uint256) liveEntry; // (debtor << 8 | creditor) => entry id + 1
+        mapping(uint256 => uint256) liveEntry; // (low << 8 | high) => entry id + 1
         mapping(uint256 => uint256) proposals; // participant index => proposals made
         mapping(uint256 => euint64) payables;
         mapping(uint256 => euint64) receivables;
@@ -56,7 +61,7 @@ library ScrittaNetting {
     uint256 internal constant MAX_PARTICIPANTS = 20;
     uint256 internal constant MAX_PROPOSALS_PER_PARTICIPANT = 64;
 
-    /// @dev Upper bound for one obligation. At most 20 * 19 = 380 entries can be confirmed, and
+    /// @dev Upper bound for one amount. At most 190 pairs can be confirmed, with 2 amounts each, and
     /// 380 * 2^55 < 2^64, so no encrypted sum can wrap. Without this bound two colluding parties
     /// could wrap a total and create receivables that nobody pays.
     uint64 internal constant MAX_OBLIGATION = uint64(1) << 55;
@@ -66,13 +71,13 @@ library ScrittaNetting {
     error BookFull();
     error AlreadyParticipant(address account);
     error NotParticipant(address account);
-    error SelfObligation(address account);
-    error DuplicateObligation(address debtor, address creditor);
+    error SelfPair(address account);
+    error DuplicatePair(address first, address second);
     error TooManyProposals(address account);
-    error UnknownObligation(uint256 id);
-    error NotPartyToObligation(uint256 id, address account);
+    error UnknownEntry(uint256 id);
+    error NotPartyToEntry(uint256 id, address account);
     error OnlyCounterpartyCanConfirm(uint256 id, address account);
-    error ObligationNotOpen(uint256 id, EntryStatus status);
+    error EntryNotOpen(uint256 id, EntryStatus status);
     error MatchNotPending(uint256 id, EntryStatus status);
     error MatchUnresolved(uint256 id);
     error LengthMismatch();
@@ -98,57 +103,66 @@ library ScrittaNetting {
 
     // ------------------------------------------------------------------ dual-sign entries
 
-    /// @notice One side records an encrypted obligation. It does not count until confirmed.
-    /// @dev Both named parties may decrypt the proposed amount. Nobody else may.
-    function propose(Book storage book, address proposer, address debtor, address creditor, euint64 amount)
+    /// @notice One side records both directions of a pair. The entry does not count until confirmed.
+    /// @param iOwe encrypted amount the proposer owes the counterparty, zero if none
+    /// @param theyOwe encrypted amount the counterparty owes the proposer, zero if none
+    /// @dev Both parties of the pair may decrypt the proposed amounts. Nobody else may.
+    function propose(Book storage book, address proposer, address counterparty, euint64 iOwe, euint64 theyOwe)
         internal
         returns (uint256 id)
     {
         if (book.closed) revert BookClosed();
-        if (debtor == creditor) revert SelfObligation(debtor);
-        uint256 d = indexOf(book, debtor);
-        uint256 c = indexOf(book, creditor);
+        if (proposer == counterparty) revert SelfPair(proposer);
         uint256 p = indexOf(book, proposer);
-        id = book.entries.length;
-        if (p != d && p != c) revert NotPartyToObligation(id, proposer);
-        uint256 key = (d << 8) | c;
-        if (book.liveEntry[key] != 0) revert DuplicateObligation(debtor, creditor);
+        uint256 c = indexOf(book, counterparty);
+        (uint256 low, uint256 high) = p < c ? (p, c) : (c, p);
+        uint256 key = (low << 8) | high;
+        if (book.liveEntry[key] != 0) revert DuplicatePair(proposer, counterparty);
         if (++book.proposals[p] > MAX_PROPOSALS_PER_PARTICIPANT) revert TooManyProposals(proposer);
 
+        id = book.entries.length;
         book.liveEntry[key] = id + 1;
-        // forge-lint: disable-next-line(unsafe-typecast)
-        book.entries.push(Entry(uint8(d), uint8(c), uint8(p), EntryStatus.Proposed, amount, ebool.wrap(0)));
-
-        FHE.allowThis(amount);
-        FHE.allow(amount, debtor);
-        FHE.allow(amount, creditor);
+        (euint64 lowOwes, euint64 highOwes) = p == low ? (iOwe, theyOwe) : (theyOwe, iOwe);
+        book.entries.push(
+            // forge-lint: disable-next-line(unsafe-typecast)
+            Entry(uint8(low), uint8(high), uint8(p), EntryStatus.Proposed, lowOwes, highOwes, ebool.wrap(0))
+        );
+        _grantPair(lowOwes, proposer, counterparty);
+        _grantPair(highOwes, proposer, counterparty);
     }
 
-    /// @notice The other side submits its own encrypted amount for the same obligation.
-    /// @dev The stored amount becomes select(match, amount, 0), so a mismatch is worth zero even
-    /// before the match bit is opened. Only the match bit becomes publicly decryptable.
-    function confirm(Book storage book, uint256 id, address confirmer, euint64 counterAmount)
+    /// @notice The other side submits its own two encrypted amounts for the same pair.
+    /// @dev Each stored amount becomes select(match, amount, 0), so a mismatch is worth zero even
+    /// before the match bit is opened. One bit covers both directions, so a refusal does not say
+    /// which direction was disputed. Only that bit becomes publicly decryptable.
+    function confirm(Book storage book, uint256 id, address confirmer, euint64 iOwe, euint64 theyOwe)
         internal
         returns (ebool matched)
     {
         if (book.closed) revert BookClosed();
         Entry storage entry = _entry(book, id);
-        if (entry.status != EntryStatus.Proposed) revert ObligationNotOpen(id, entry.status);
+        if (entry.status != EntryStatus.Proposed) revert EntryNotOpen(id, entry.status);
         uint256 who = indexOf(book, confirmer);
-        if (who != entry.debtor && who != entry.creditor) revert NotPartyToObligation(id, confirmer);
+        if (who != entry.low && who != entry.high) revert NotPartyToEntry(id, confirmer);
         if (who == entry.proposer) revert OnlyCounterpartyCanConfirm(id, confirmer);
 
-        euint64 proposed = entry.amount;
-        matched = FHE.and(FHE.eq(proposed, counterAmount), FHE.le(proposed, MAX_OBLIGATION));
-        euint64 effective = FHE.select(matched, proposed, FHE.asEuint64(0));
+        (euint64 low, euint64 high) = who == entry.low ? (iOwe, theyOwe) : (theyOwe, iOwe);
+        euint64 lowOwes = entry.lowOwes;
+        euint64 highOwes = entry.highOwes;
+        matched = FHE.and(_agrees(lowOwes, low), _agrees(highOwes, high));
+        euint64 zero = FHE.asEuint64(0);
+        lowOwes = FHE.select(matched, lowOwes, zero);
+        highOwes = FHE.select(matched, highOwes, zero);
 
         entry.status = EntryStatus.AwaitingMatch;
-        entry.amount = effective;
+        entry.lowOwes = lowOwes;
+        entry.highOwes = highOwes;
         entry.matched = matched;
 
-        FHE.allowThis(effective);
-        FHE.allow(effective, book.participants[entry.debtor]);
-        FHE.allow(effective, book.participants[entry.creditor]);
+        address first = book.participants[entry.low];
+        address second = book.participants[entry.high];
+        _grantPair(lowOwes, first, second);
+        _grantPair(highOwes, first, second);
         FHE.allowThis(matched);
         FHE.makePubliclyDecryptable(matched);
     }
@@ -176,13 +190,13 @@ library ScrittaNetting {
         FHE.checkSignatures(handles, abi.encodePacked(results), proof);
     }
 
-    /// @notice Either side ends an unconfirmed obligation. The pair can then be proposed again.
+    /// @notice Either side ends an unconfirmed entry. The pair can then be proposed again.
     function reject(Book storage book, uint256 id, address caller) internal returns (bool byProposer) {
         if (book.closed) revert BookClosed();
         Entry storage entry = _entry(book, id);
-        if (entry.status != EntryStatus.Proposed) revert ObligationNotOpen(id, entry.status);
+        if (entry.status != EntryStatus.Proposed) revert EntryNotOpen(id, entry.status);
         uint256 who = indexOf(book, caller);
-        if (who != entry.debtor && who != entry.creditor) revert NotPartyToObligation(id, caller);
+        if (who != entry.low && who != entry.high) revert NotPartyToEntry(id, caller);
         byProposer = who == entry.proposer;
         _refuse(book, entry);
     }
@@ -212,8 +226,10 @@ library ScrittaNetting {
         for (uint256 end = cursor + batch; cursor < end; ++cursor) {
             Entry storage entry = book.entries[cursor];
             if (entry.status == EntryStatus.Confirmed) {
-                _accumulate(book.payables, entry.debtor, entry.amount);
-                _accumulate(book.receivables, entry.creditor, entry.amount);
+                _accumulate(book.payables, entry.low, entry.lowOwes);
+                _accumulate(book.receivables, entry.high, entry.lowOwes);
+                _accumulate(book.payables, entry.high, entry.highOwes);
+                _accumulate(book.receivables, entry.low, entry.highOwes);
             } else if (entry.status == EntryStatus.Proposed) {
                 _refuse(book, entry);
                 refused[refusedCount++] = cursor;
@@ -284,6 +300,16 @@ library ScrittaNetting {
         }
     }
 
+    function _agrees(euint64 proposed, euint64 answered) private returns (ebool) {
+        return FHE.and(FHE.eq(proposed, answered), FHE.le(proposed, MAX_OBLIGATION));
+    }
+
+    function _grantPair(euint64 value, address first, address second) private {
+        FHE.allowThis(value);
+        FHE.allow(value, first);
+        FHE.allow(value, second);
+    }
+
     function _accumulate(mapping(uint256 => euint64) storage sums, uint256 index, euint64 amount) private {
         euint64 sum = sums[index];
         sum = euint64.unwrap(sum) == 0 ? amount : FHE.add(sum, amount);
@@ -302,11 +328,11 @@ library ScrittaNetting {
 
     function _refuse(Book storage book, Entry storage entry) private {
         entry.status = EntryStatus.Refused;
-        delete book.liveEntry[(uint256(entry.debtor) << 8) | entry.creditor];
+        delete book.liveEntry[(uint256(entry.low) << 8) | entry.high];
     }
 
     function _entry(Book storage book, uint256 id) private view returns (Entry storage) {
-        if (id >= book.entries.length) revert UnknownObligation(id);
+        if (id >= book.entries.length) revert UnknownEntry(id);
         return book.entries[id];
     }
 }

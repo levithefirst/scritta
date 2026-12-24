@@ -2,7 +2,6 @@
 pragma solidity ^0.8.27;
 
 import {ebool, euint64, externalEuint64} from "encrypted-types/EncryptedTypes.sol";
-import {FhevmHCUMeter} from "@fhevm/forge/IFhevm.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {ClearingBase} from "./ClearingBase.sol";
 import {ScrittaClearing} from "../src/ScrittaClearing.sol";
@@ -53,7 +52,7 @@ contract ScenarioTest is ClearingBase {
         assertEq(c.netTotal, 15_000 * USDC);
         assertEq(c.cancelledTotal * 1000 / c.grossTotal, 875, "87.5 percent");
         assertEq(clearing.settledCycles(), 1);
-        assertEq(clearing.refusedObligations(), 0);
+        assertEq(clearing.refusedEntries(), 0);
     }
 
     function test_batchedNettingGivesTheSameResult() public {
@@ -108,68 +107,81 @@ contract DualSignTest is ClearingBase {
 
     /// A claims B owes A 50,000 and tries to confirm its own claim.
     function test_spoofedClaimCannotBeSelfConfirmed() public {
-        uint256 ob = _submit(id, 0, 1, 0, 50_000 * USDC);
-        (externalEuint64 v, bytes memory proof) = encryptUint64(50_000 * USDC, address(clearing), party[0]);
-        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.OnlyCounterpartyCanConfirm.selector, ob, party[0]));
+        uint256 entry = _submit(id, 0, 1, 0, 50_000 * USDC);
+        (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(0, 0, 50_000 * USDC);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.OnlyCounterpartyCanConfirm.selector, entry, party[0]));
         vm.prank(party[0]);
-        clearing.confirmObligation(id, ob, v, proof);
+        clearing.confirmPair(id, entry, a, b, proof);
     }
 
-    function test_thirdPartyCannotConfirmOrPropose() public {
-        uint256 ob = _submit(id, 0, 1, 0, 50_000 * USDC);
-        (externalEuint64 v, bytes memory proof) = encryptUint64(50_000 * USDC, address(clearing), party[2]);
-        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.NotPartyToObligation.selector, ob, party[2]));
+    function test_thirdPartyCannotConfirmOrReject() public {
+        uint256 entry = _submit(id, 0, 1, 0, 50_000 * USDC);
+        (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(2, 50_000 * USDC, 0);
+        bytes memory refusal = abi.encodeWithSelector(ScrittaNetting.NotPartyToEntry.selector, entry, party[2]);
+        vm.expectRevert(refusal);
         vm.prank(party[2]);
-        clearing.confirmObligation(id, ob, v, proof);
-        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.NotPartyToObligation.selector, 1, party[2]));
+        clearing.confirmPair(id, entry, a, b, proof);
+        vm.expectRevert(refusal);
         vm.prank(party[2]);
-        clearing.submitObligation(id, party[0], party[1], v, proof);
+        clearing.rejectPair(id, entry);
     }
 
     function test_unconfirmedClaimIsRefusedAtNettingAndCountsZero() public {
-        uint256 ob = _submit(id, 0, 1, 0, 50_000 * USDC);
-        _agree(id, 1, 2, 100 * USDC);
+        uint256 entry = _submit(id, 0, 1, 0, 50_000 * USDC);
+        _agree(id, 1, 2, 100 * USDC, 0);
         _close(id);
         vm.expectEmit(address(clearing));
-        emit ScrittaClearing.ObligationRefused(id, ob, ScrittaClearing.RefusalReason.NeverConfirmed);
+        emit ScrittaClearing.PairRefused(id, entry, ScrittaClearing.RefusalReason.NeverConfirmed);
         clearing.computeNetting(id, 100);
         assertEq(_netPayable(id, 1), 100 * USDC, "only the confirmed 100 counts");
         assertEq(_netReceivable(id, 0), 0);
         assertEq(plaintextOf(clearing.getCycle(id).gross), 100 * USDC);
-        assertEq(clearing.refusedObligations(), 1);
+        assertEq(clearing.refusedEntries(), 1);
     }
 
-    function test_mismatchedAmountIsRefused() public {
-        uint256 ob = _submit(id, 0, 1, 0, 50_000 * USDC);
-        _confirm(id, ob, 1, 5_000 * USDC);
-        assertFalse(_resolve(id, ob));
-        ScrittaClearing.ObligationView memory o = clearing.getObligation(id, ob);
-        assertEq(uint8(o.status), uint8(ScrittaNetting.EntryStatus.Refused));
-        assertEq(plaintextOf(o.amount), 0, "a mismatch is worth zero");
-        assertEq(clearing.refusedObligations(), 1);
-        _agree(id, 1, 0, 5_000 * USDC); // the pair can be recorded again, correctly
+    /// Each direction is checked on its own, and a mismatch in one voids both.
+    function test_mismatchInEitherDirectionIsRefused() public {
+        uint64[2][2] memory answers = [[uint64(5_000 * USDC), 7 * USDC], [uint64(50_000 * USDC), 8 * USDC]];
+        for (uint256 i; i < 2; ++i) {
+            uint256 entry = _submit(id, 0, 1, 7 * USDC, 50_000 * USDC);
+            _confirm(id, entry, 1, answers[i][0], answers[i][1]);
+            assertFalse(_resolve(id, entry));
+            ScrittaClearing.EntryView memory e = clearing.getEntry(id, entry);
+            assertEq(uint8(e.status), uint8(ScrittaNetting.EntryStatus.Refused));
+            assertEq(plaintextOf(e.lowOwes), 0, "a mismatch is worth zero");
+            assertEq(plaintextOf(e.highOwes), 0, "in both directions");
+            assertEq(clearing.refusedEntries(), i + 1);
+        }
+        _agree(id, 1, 0, 5_000 * USDC, 7 * USDC); // the pair can be recorded again, correctly
+    }
+
+    /// Repeating the proposer's numbers without mirroring them is a disagreement.
+    function test_swappedDirectionIsAMismatch() public {
+        uint256 entry = _submit(id, 0, 1, 10, 20);
+        _confirm(id, entry, 1, 10, 20);
+        assertFalse(_resolve(id, entry));
     }
 
     function test_matchResultCannotBeForged() public {
-        uint256 ob = _submit(id, 0, 1, 0, 50_000 * USDC);
-        _confirm(id, ob, 1, 5_000 * USDC);
-        (, bytes memory proof) = decryptPublicWithSignatures(clearing.getObligation(id, ob).matched);
+        uint256 entry = _submit(id, 0, 1, 0, 50_000 * USDC);
+        _confirm(id, entry, 1, 5_000 * USDC, 0);
+        (, bytes memory proof) = decryptPublicWithSignatures(clearing.getEntry(id, entry).matched);
         uint256[] memory ids = new uint256[](1);
         bool[] memory results = new bool[](1);
-        ids[0] = ob;
+        ids[0] = entry;
         results[0] = true;
         vm.expectRevert();
         clearing.resolveMatches(id, ids, results, proof);
     }
 
     function test_resolvesManyMatchesWithOneProof() public {
-        uint256 a = _submit(id, 0, 0, 1, 7);
-        uint256 b = _submit(id, 1, 1, 2, 9);
-        _confirm(id, a, 1, 7);
-        _confirm(id, b, 2, 8);
+        uint256 a = _submit(id, 0, 1, 7, 0);
+        uint256 b = _submit(id, 1, 2, 9, 0);
+        _confirm(id, a, 1, 0, 7);
+        _confirm(id, b, 2, 0, 8);
         bytes32[] memory handles = new bytes32[](2);
-        handles[0] = ebool.unwrap(clearing.getObligation(id, a).matched);
-        handles[1] = ebool.unwrap(clearing.getObligation(id, b).matched);
+        handles[0] = ebool.unwrap(clearing.getEntry(id, a).matched);
+        handles[1] = ebool.unwrap(clearing.getEntry(id, b).matched);
         (, bytes memory proof) = decryptPublicWithSignatures(handles);
         uint256[] memory ids = new uint256[](2);
         bool[] memory results = new bool[](2);
@@ -177,54 +189,61 @@ contract DualSignTest is ClearingBase {
         results[0] = true;
         clearing.resolveMatches(id, ids, results, proof);
         assertEq(clearing.getCycle(id).confirmedCount, 1);
-        assertEq(clearing.refusedObligations(), 1);
+        assertEq(clearing.refusedEntries(), 1);
     }
 
-    function test_duplicateObligationIsRefused() public {
-        _submit(id, 0, 0, 1, 10);
-        (externalEuint64 v, bytes memory proof) = encryptUint64(10, address(clearing), party[1]);
-        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.DuplicateObligation.selector, party[0], party[1]));
-        vm.prank(party[1]);
-        clearing.submitObligation(id, party[0], party[1], v, proof);
+    /// One live entry per pair, whichever side files it.
+    function test_duplicatePairIsRefusedFromBothSides() public {
+        _submit(id, 0, 1, 10, 0);
+        for (uint256 by; by < 2; ++by) {
+            (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(by, 10, 0);
+            vm.expectRevert(
+                abi.encodeWithSelector(ScrittaNetting.DuplicatePair.selector, party[by], party[1 - by])
+            );
+            vm.prank(party[by]);
+            clearing.submitPair(id, party[1 - by], a, b, proof);
+        }
     }
 
-    function test_selfObligationIsRefused() public {
-        (externalEuint64 v, bytes memory proof) = encryptUint64(10, address(clearing), party[0]);
-        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.SelfObligation.selector, party[0]));
+    function test_selfPairIsRefused() public {
+        (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(0, 10, 0);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.SelfPair.selector, party[0]));
         vm.prank(party[0]);
-        clearing.submitObligation(id, party[0], party[0], v, proof);
+        clearing.submitPair(id, party[0], a, b, proof);
     }
 
     function test_nettingWaitsForPendingMatches() public {
-        uint256 ob = _submit(id, 0, 0, 1, 10);
-        _confirm(id, ob, 1, 10);
+        uint256 entry = _submit(id, 0, 1, 10, 0);
+        _confirm(id, entry, 1, 0, 10);
         _close(id);
-        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.MatchUnresolved.selector, ob));
+        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.MatchUnresolved.selector, entry));
         clearing.computeNetting(id, 100);
-        assertTrue(_resolve(id, ob));
+        assertTrue(_resolve(id, entry));
         _net(id, 100);
         assertEq(_netPayable(id, 0), 10);
     }
 
     function test_counterpartyCanRejectAndProposerCanWithdraw() public {
-        uint256 ob = _submit(id, 0, 1, 0, 50_000 * USDC);
+        uint256 entry = _submit(id, 0, 1, 0, 50_000 * USDC);
         vm.prank(party[1]);
-        clearing.rejectObligation(id, ob);
-        assertEq(clearing.refusedObligations(), 1);
-        ob = _submit(id, 0, 1, 0, 1);
+        clearing.rejectPair(id, entry);
+        assertEq(clearing.refusedEntries(), 1);
+        entry = _submit(id, 0, 1, 0, 1);
         vm.prank(party[0]);
-        clearing.rejectObligation(id, ob);
-        assertEq(clearing.refusedObligations(), 1, "own withdrawal is not a refused claim");
+        clearing.rejectPair(id, entry);
+        assertEq(clearing.refusedEntries(), 1, "own withdrawal is not a refused claim");
     }
 
     /// Without the cap, two agreed amounts could wrap a sum and mint receivables.
     function test_oversizedAmountCannotWrapTheBooks() public {
-        uint256 ob = _submit(id, 0, 0, 1, type(uint64).max);
-        _confirm(id, ob, 1, type(uint64).max);
-        assertFalse(_resolve(id, ob));
-        ob = _submit(id, 0, 0, 1, ScrittaNetting.MAX_OBLIGATION);
-        _confirm(id, ob, 1, ScrittaNetting.MAX_OBLIGATION);
-        assertTrue(_resolve(id, ob));
+        for (uint256 direction; direction < 2; ++direction) {
+            uint64 big = type(uint64).max;
+            uint256 entry = direction == 0 ? _submit(id, 0, 1, big, 0) : _submit(id, 0, 1, 0, big);
+            if (direction == 0) _confirm(id, entry, 1, 0, big);
+            else _confirm(id, entry, 1, big, 0);
+            assertFalse(_resolve(id, entry));
+        }
+        _agree(id, 0, 1, ScrittaNetting.MAX_OBLIGATION, ScrittaNetting.MAX_OBLIGATION);
     }
 
     function test_onlyInvitedCanJoin() public {
@@ -234,19 +253,19 @@ contract DualSignTest is ClearingBase {
     }
 
     function test_noSubmissionsAfterDeadline() public {
-        (externalEuint64 v, bytes memory proof) = encryptUint64(10, address(clearing), party[0]);
+        (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(0, 10, 0);
         vm.warp(block.timestamp + 1 days + 1);
         vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.DeadlinePassed.selector, id));
         vm.prank(party[0]);
-        clearing.submitObligation(id, party[0], party[1], v, proof);
+        clearing.submitPair(id, party[1], a, b, proof);
     }
 
     /// Someone else's input proof cannot be replayed.
     function test_stolenInputProofIsRefused() public {
-        (externalEuint64 v, bytes memory proof) = encryptUint64(10, address(clearing), party[0]);
+        (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(0, 10, 0);
         vm.expectRevert();
         vm.prank(party[1]);
-        clearing.submitObligation(id, party[0], party[1], v, proof);
+        clearing.submitPair(id, party[2], a, b, proof);
     }
 }
 
@@ -389,16 +408,47 @@ contract PermissionsTest is ClearingBase {
         (ok,) = address(this).call(abi.encodeCall(this.openPublicly, (handle)));
     }
 
-    function test_onlyTheTwoSidesReadAnObligation() public {
-        for (uint256 ob; ob < 8; ++ob) {
-            ScrittaClearing.ObligationView memory o = clearing.getObligation(id, ob);
-            for (uint256 i; i < 4; ++i) {
-                bool isSide = party[i] == o.debtor || party[i] == o.creditor;
-                assertEq(_canDecrypt(o.amount, partyKey[i]), isSide);
+    function test_onlyTheTwoSidesReadAnEntry() public {
+        for (uint256 entry; entry < 6; ++entry) {
+            ScrittaClearing.EntryView memory e = clearing.getEntry(id, entry);
+            euint64[2] memory amounts = [e.lowOwes, e.highOwes];
+            for (uint256 k; k < 2; ++k) {
+                for (uint256 i; i < 4; ++i) {
+                    bool isSide = party[i] == e.low || party[i] == e.high;
+                    assertEq(_canDecrypt(amounts[k], partyKey[i]), isSide);
+                }
+                assertFalse(_canDecrypt(amounts[k], outsiderKey));
+                assertFalse(_isPublic(amounts[k]));
             }
-            assertFalse(_canDecrypt(o.amount, outsiderKey));
-            assertFalse(_isPublic(o.amount));
         }
+    }
+
+    /// Two cycles with the same pair and the debt reversed look the same from outside: same event
+    /// topics and lengths, same storage shape, and a non-zero ciphertext in both directions.
+    function test_directionIsNotVisibleOutside() public {
+        bytes32[2] memory shape;
+        for (uint256 way; way < 2; ++way) {
+            uint256 cycle = _open(4);
+            vm.recordLogs();
+            uint256 entry = _submit(cycle, 0, 1, way == 0 ? 900 : 0, way == 0 ? 0 : 900);
+            _confirm(cycle, entry, 1, way == 0 ? 0 : 900, way == 0 ? 900 : 0);
+            Vm.Log[] memory logs = vm.getRecordedLogs();
+            bytes memory seen;
+            for (uint256 i; i < logs.length; ++i) {
+                if (logs[i].emitter == address(clearing) && logs[i].topics.length > 3) {
+                    seen = abi.encode(seen, logs[i].topics[0], logs[i].topics[2], logs[i].topics[3], logs[i].data.length);
+                }
+            }
+            shape[way] = keccak256(seen);
+            ScrittaClearing.EntryView memory e = clearing.getEntry(cycle, entry);
+            assertEq(e.low, party[0]);
+            assertEq(e.high, party[1]);
+            assertTrue(euint64.unwrap(e.lowOwes) != 0 && euint64.unwrap(e.highOwes) != 0);
+            assertTrue(euint64.unwrap(e.lowOwes) != euint64.unwrap(e.highOwes));
+            assertFalse(_isPublic(e.lowOwes));
+            assertFalse(_isPublic(e.highOwes));
+        }
+        assertEq(shape[0], shape[1]);
     }
 
     function test_onlyTheOwnerReadsANetPosition() public {
@@ -434,13 +484,19 @@ contract NPartyTest is ClearingBase {
         uint256[] memory pays = new uint256[](n);
         uint256[] memory gets = new uint256[](n);
         uint256 gross;
-        for (uint256 d; d < n; ++d) {
-            uint256 c = (d + 1 + uint256(keccak256(abi.encode(seed, d))) % (n - 1)) % n;
-            uint64 amount = uint64(uint256(keccak256(abi.encode(seed, d, "amount"))) % ScrittaNetting.MAX_OBLIGATION);
-            _agree(id, d, c, amount);
-            pays[d] += amount;
-            gets[c] += amount;
-            gross += amount;
+        for (uint256 x; x < n; ++x) {
+            for (uint256 y = x + 1; y < n; ++y) {
+                uint256 r = uint256(keccak256(abi.encode(seed, x, y)));
+                if (r % 3 == 0) continue; // some pairs do not file
+                uint64 xOwes = r % 5 == 0 ? 0 : uint64((r >> 8) % ScrittaNetting.MAX_OBLIGATION);
+                uint64 yOwes = r % 7 < 3 ? 0 : uint64((r >> 72) % ScrittaNetting.MAX_OBLIGATION);
+                _agree(id, x, y, xOwes, yOwes);
+                pays[x] += xOwes;
+                gets[y] += xOwes;
+                pays[y] += yOwes;
+                gets[x] += yOwes;
+                gross += xOwes + yOwes;
+            }
         }
         _close(id);
         _net(id, 3);

@@ -26,12 +26,13 @@ contract LimitsTest is ClearingBase {
         assertLt(hcu.maxHandle, DEPTH_CAP, label);
     }
 
-    /// A ring plus a hub: every party owes its neighbour and party 0, so party 0 has the longest sum.
-    function _cycleOf(uint256 n) internal {
+    /// Hub entries first, so one batch holds the longest possible chain of sums for party 0, then a
+    /// ring. test_limits_fullMesh covers every pair filing.
+    function _cycleOf(uint256 n, bool fullMesh) internal {
         uint256 id = _open(n);
-        for (uint256 i; i < n; ++i) {
-            _agree(id, i, (i + 1) % n, uint64(1000 + i));
-            if (i > 0 && i + 1 < n) _agree(id, i, 0, uint64(10 + i));
+        for (uint256 i = 1; i < n; ++i) _agree(id, i, 0, uint64(10 + i), uint64(i));
+        for (uint256 i = 1; i < n; ++i) {
+            for (uint256 j = i + 1; j < (fullMesh ? n : i + 2) && j < n; ++j) _agree(id, i, j, uint64(1000 + i), 0);
         }
         _close(id);
         while (clearing.getCycle(id).phase == ScrittaClearing.Phase.Netting) {
@@ -58,14 +59,19 @@ contract LimitsTest is ClearingBase {
     }
 
     function test_limits_4() public {
-        _cycleOf(4);
+        _cycleOf(4, true);
     }
 
     function test_limits_10() public {
-        _cycleOf(10);
+        _cycleOf(10, true);
     }
 
     function test_limits_20() public {
-        _cycleOf(20);
+        _cycleOf(20, false);
+    }
+
+    /// All 190 pairs of 20 participants, the biggest cycle the contract accepts.
+    function test_limits_fullMesh() public {
+        _cycleOf(20, true);
     }
 }

@@ -3,6 +3,8 @@ pragma solidity ^0.8.27;
 
 import {ebool, euint64, externalEuint64} from "encrypted-types/EncryptedTypes.sol";
 import {TestFhevm} from "@fhevm/forge/TestFhevm.sol";
+import {TypedValue} from "@fhevm/forge/TypedValue.sol";
+import {EncryptedInput} from "@fhevm/forge/LibEncryptedInput.sol";
 import {ScrittaClearing} from "../src/ScrittaClearing.sol";
 import {ScrittaNetting} from "../src/ScrittaNetting.sol";
 import {IERC7984Minimal} from "../src/interfaces/IERC7984Minimal.sol";
@@ -42,48 +44,54 @@ abstract contract ClearingBase is TestFhevm {
         }
     }
 
-    function _submit(uint256 id, uint256 by, uint256 debtor, uint256 creditor, uint64 amount)
+    function _encryptTwo(uint256 who, uint64 iOwe, uint64 theyOwe)
         internal
-        returns (uint256)
+        returns (externalEuint64 a, externalEuint64 b, bytes memory proof)
     {
-        (externalEuint64 v, bytes memory proof) = encryptUint64(amount, address(clearing), party[by]);
-        vm.prank(party[by]);
-        return clearing.submitObligation(id, party[debtor], party[creditor], v, proof);
+        TypedValue[] memory values = new TypedValue[](2);
+        values[0] = tvUint64(iOwe);
+        values[1] = tvUint64(theyOwe);
+        EncryptedInput memory input = encryptValues(values, address(clearing), party[who]);
+        return (input.externalEuint64At(0), input.externalEuint64At(1), input.inputProof());
     }
 
-    function _confirm(uint256 id, uint256 obligationId, uint256 by, uint64 amount) internal {
-        (externalEuint64 v, bytes memory proof) = encryptUint64(amount, address(clearing), party[by]);
+    function _submit(uint256 id, uint256 by, uint256 other, uint64 iOwe, uint64 theyOwe) internal returns (uint256) {
+        (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(by, iOwe, theyOwe);
         vm.prank(party[by]);
-        clearing.confirmObligation(id, obligationId, v, proof);
+        return clearing.submitPair(id, party[other], a, b, proof);
     }
 
-    function _resolve(uint256 id, uint256 obligationId) internal returns (bool matched) {
+    function _confirm(uint256 id, uint256 entryId, uint256 by, uint64 iOwe, uint64 theyOwe) internal {
+        (externalEuint64 a, externalEuint64 b, bytes memory proof) = _encryptTwo(by, iOwe, theyOwe);
+        vm.prank(party[by]);
+        clearing.confirmPair(id, entryId, a, b, proof);
+    }
+
+    function _resolve(uint256 id, uint256 entryId) internal returns (bool matched) {
         bytes memory proof;
-        (matched, proof) = decryptPublicWithSignatures(clearing.getObligation(id, obligationId).matched);
+        (matched, proof) = decryptPublicWithSignatures(clearing.getEntry(id, entryId).matched);
         uint256[] memory ids = new uint256[](1);
         bool[] memory results = new bool[](1);
-        ids[0] = obligationId;
+        ids[0] = entryId;
         results[0] = matched;
         clearing.resolveMatches(id, ids, results, proof);
     }
 
-    /// Debtor proposes, creditor confirms with the same amount, match bit opened.
-    function _agree(uint256 id, uint256 debtor, uint256 creditor, uint64 amount) internal {
-        uint256 obligationId = _submit(id, debtor, debtor, creditor, amount);
-        _confirm(id, obligationId, creditor, amount);
-        assertTrue(_resolve(id, obligationId), "amounts should match");
+    /// x records the pair, y confirms the same two amounts, the match bit is opened.
+    function _agree(uint256 id, uint256 x, uint256 y, uint64 xOwes, uint64 yOwes) internal {
+        uint256 entryId = _submit(id, x, y, xOwes, yOwes);
+        _confirm(id, entryId, y, yOwes, xOwes);
+        assertTrue(_resolve(id, entryId), "amounts should match");
     }
 
-    /// A=0, B=1, C=2, D=3. The canonical 8 obligations.
+    /// A=0, B=1, C=2, D=3. The canonical 8 obligations in 6 pair entries.
     function _scenario(uint256 id) internal {
-        _agree(id, 0, 1, 20_000 * USDC);
-        _agree(id, 1, 2, 25_000 * USDC);
-        _agree(id, 2, 3, 15_000 * USDC);
-        _agree(id, 3, 0, 20_000 * USDC);
-        _agree(id, 0, 2, 10_000 * USDC);
-        _agree(id, 2, 0, 5_000 * USDC);
-        _agree(id, 1, 3, 15_000 * USDC);
-        _agree(id, 3, 1, 10_000 * USDC);
+        _agree(id, 0, 1, 20_000 * USDC, 0);
+        _agree(id, 2, 1, 0, 25_000 * USDC); // proposed by the creditor, the order must not matter
+        _agree(id, 2, 3, 15_000 * USDC, 0);
+        _agree(id, 0, 3, 0, 20_000 * USDC);
+        _agree(id, 0, 2, 10_000 * USDC, 5_000 * USDC);
+        _agree(id, 3, 1, 10_000 * USDC, 15_000 * USDC);
     }
 
     function _close(uint256 id) internal {

@@ -9,7 +9,7 @@ import {ScrittaNetting} from "./ScrittaNetting.sol";
 /// @title ScrittaClearing
 /// @notice Confidential clearing cycles settled in an ERC-7984 token (cUSDC on BSC Testnet).
 ///
-/// Lifecycle: open, join, submit and confirm obligations, close, net, fund, settle, receipt.
+/// Lifecycle: open, join, submit and confirm pair entries, close, net, fund, settle, receipt.
 ///
 /// Funding rule: settlement is all or nothing. One encrypted bit says whether every net debtor
 /// deposited enough. If it is false the whole cycle is refused and everyone takes back their own
@@ -47,6 +47,8 @@ contract ScrittaClearing is ZamaBscConfig {
         uint40 exitTime;
         uint8 paidCount;
         bool totalsVerified;
+        uint48 openedBlock; // lets anyone find the cycle's events without an indexer
+        uint48 receiptBlock;
         ebool funded;
         uint64 grossTotal; // set only by a KMS proof after settlement
         uint64 cancelledTotal;
@@ -64,27 +66,25 @@ contract ScrittaClearing is ZamaBscConfig {
     uint256 public cycleCount;
     /// @notice Public run record.
     uint256 public settledCycles;
-    uint256 public refusedObligations;
+    uint256 public refusedEntries;
 
     mapping(uint256 => Cycle) private _cycles;
     mapping(uint256 => ScrittaNetting.Book) private _books;
 
-    // Events carry ids, addresses and encrypted handles. They never carry an amount.
+    // Scritta events carry ids, addresses and encrypted handles. They never carry an amount.
     event CycleOpened(uint256 indexed cycleId, address indexed operator, address[] invited);
     event ParticipantJoined(uint256 indexed cycleId, address indexed participant);
-    event ObligationProposed(
+    event PairProposed(
         uint256 indexed cycleId,
-        uint256 indexed obligationId,
+        uint256 indexed entryId,
         address indexed proposer,
-        address debtor,
-        address creditor,
-        euint64 amount
+        address counterparty
     );
-    event ObligationAnswered(
-        uint256 indexed cycleId, uint256 indexed obligationId, address indexed confirmer, ebool matched
+    event PairAnswered(
+        uint256 indexed cycleId, uint256 indexed entryId, address indexed confirmer, ebool matched
     );
-    event ObligationConfirmed(uint256 indexed cycleId, uint256 indexed obligationId);
-    event ObligationRefused(uint256 indexed cycleId, uint256 indexed obligationId, RefusalReason reason);
+    event PairConfirmed(uint256 indexed cycleId, uint256 indexed entryId);
+    event PairRefused(uint256 indexed cycleId, uint256 indexed entryId, RefusalReason reason);
     event SubmissionsClosed(uint256 indexed cycleId);
     event NettingAdvanced(uint256 indexed cycleId, uint256 entriesDone, uint256 participantsDone);
     event NettingCompleted(uint256 indexed cycleId, euint64 gross, euint64 cancelled, euint64 net);
@@ -109,7 +109,6 @@ contract ScrittaClearing is ZamaBscConfig {
     error DepositMissing(uint256 cycleId, address account);
     error NothingToWithdraw(uint256 cycleId, address account);
     error ReceiptAlreadyVerified(uint256 cycleId);
-    error InvalidDecryptionProof();
 
     /// @dev Testnet only by construction: BSC Testnet (97) or a local test chain (31337).
     constructor(IERC7984Minimal token_) {
@@ -138,6 +137,7 @@ contract ScrittaClearing is ZamaBscConfig {
         Cycle storage cycle = _cycles[cycleId];
         cycle.operator = msg.sender;
         cycle.phase = Phase.Open;
+        cycle.openedBlock = uint48(block.number);
         uint40 submitDeadline = uint40(block.timestamp) + submitWindow;
         cycle.submitDeadline = submitDeadline;
         cycle.fundDeadline = submitDeadline + fundWindow;
@@ -156,60 +156,68 @@ contract ScrittaClearing is ZamaBscConfig {
         emit ParticipantJoined(cycleId, msg.sender);
     }
 
-    // ------------------------------------------------------------------ dual-sign obligations
+    // ------------------------------------------------------------------ dual-sign pair entries
 
-    /// @notice The debtor or the creditor records an encrypted obligation.
-    function submitObligation(
+    /// @notice Records everything the caller and one counterparty owe each other, both ways.
+    /// @param iOwe encrypted amount the caller owes, an encrypted zero if nothing
+    /// @param theyOwe encrypted amount the counterparty owes, an encrypted zero if nothing
+    /// @dev Outsiders see that this pair filed an entry. They do not see amounts or direction. When
+    /// every pair files, with zeros where nothing is owed, the entries say nothing about who trades.
+    function submitPair(
         uint256 cycleId,
-        address debtor,
-        address creditor,
-        externalEuint64 encryptedAmount,
+        address counterparty,
+        externalEuint64 iOwe,
+        externalEuint64 theyOwe,
         bytes calldata inputProof
-    ) external returns (uint256 obligationId) {
+    ) external returns (uint256 entryId) {
         _openForSubmissions(cycleId);
-        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
-        obligationId = _books[cycleId].propose(msg.sender, debtor, creditor, amount);
-        emit ObligationProposed(cycleId, obligationId, msg.sender, debtor, creditor, amount);
+        entryId = _books[cycleId].propose(
+            msg.sender, counterparty, FHE.fromExternal(iOwe, inputProof), FHE.fromExternal(theyOwe, inputProof)
+        );
+        emit PairProposed(cycleId, entryId, msg.sender, counterparty);
     }
 
-    /// @notice The other side submits its own encrypted amount. Amounts must be equal to count.
-    function confirmObligation(
+    /// @notice The other side submits its own two encrypted amounts, seen from its side.
+    /// Both directions must be equal to the proposal for the entry to count.
+    function confirmPair(
         uint256 cycleId,
-        uint256 obligationId,
-        externalEuint64 encryptedAmount,
+        uint256 entryId,
+        externalEuint64 iOwe,
+        externalEuint64 theyOwe,
         bytes calldata inputProof
     ) external {
         _openForSubmissions(cycleId);
-        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
-        ebool matched = _books[cycleId].confirm(obligationId, msg.sender, amount);
-        emit ObligationAnswered(cycleId, obligationId, msg.sender, matched);
+        ebool matched = _books[cycleId].confirm(
+            entryId, msg.sender, FHE.fromExternal(iOwe, inputProof), FHE.fromExternal(theyOwe, inputProof)
+        );
+        emit PairAnswered(cycleId, entryId, msg.sender, matched);
     }
 
     /// @notice Opens one or more match bits with a KMS proof. Anyone may call.
     function resolveMatches(
         uint256 cycleId,
-        uint256[] calldata obligationIds,
+        uint256[] calldata entryIds,
         bool[] calldata results,
         bytes calldata proof
     ) external {
         Phase phase = _cycles[cycleId].phase;
         if (phase != Phase.Open && phase != Phase.Netting) revert WrongPhase(cycleId, phase);
-        _books[cycleId].resolveMatches(obligationIds, results, proof);
-        for (uint256 i; i < obligationIds.length; ++i) {
-            if (results[i]) emit ObligationConfirmed(cycleId, obligationIds[i]);
-            else _recordRefusal(cycleId, obligationIds[i], RefusalReason.AmountMismatch);
+        _books[cycleId].resolveMatches(entryIds, results, proof);
+        for (uint256 i; i < entryIds.length; ++i) {
+            if (results[i]) emit PairConfirmed(cycleId, entryIds[i]);
+            else _recordRefusal(cycleId, entryIds[i], RefusalReason.AmountMismatch);
         }
     }
 
-    /// @notice Either side ends an obligation that is not confirmed yet.
-    function rejectObligation(uint256 cycleId, uint256 obligationId) external {
+    /// @notice Either side ends an entry that is not confirmed yet.
+    function rejectPair(uint256 cycleId, uint256 entryId) external {
         _openForSubmissions(cycleId);
-        bool byProposer = _books[cycleId].reject(obligationId, msg.sender);
+        bool byProposer = _books[cycleId].reject(entryId, msg.sender);
         if (byProposer) {
             // Taking back your own entry is not a refused claim, so it stays out of the counter.
-            emit ObligationRefused(cycleId, obligationId, RefusalReason.WithdrawnByProposer);
+            emit PairRefused(cycleId, entryId, RefusalReason.WithdrawnByProposer);
         } else {
-            _recordRefusal(cycleId, obligationId, RefusalReason.RejectedByCounterparty);
+            _recordRefusal(cycleId, entryId, RefusalReason.RejectedByCounterparty);
         }
     }
 
@@ -355,10 +363,9 @@ contract ScrittaClearing is ZamaBscConfig {
         handles[0] = euint64.unwrap(book.gross);
         handles[1] = euint64.unwrap(book.cancelled);
         handles[2] = euint64.unwrap(book.net);
-        // The view check is used because checkSignatures would put the totals in an event.
-        if (!FHE.isPublicDecryptionResultValid(handles, abi.encode(gross, cancelled, net), proof)) {
-            revert InvalidDecryptionProof();
-        }
+        // Emits PublicDecryptionVerified with the three totals, the only amounts ever in an event.
+        FHE.checkSignatures(handles, abi.encode(gross, cancelled, net), proof);
+        cycle.receiptBlock = uint48(block.number);
         cycle.totalsVerified = true;
         cycle.grossTotal = gross;
         cycle.cancelledTotal = cancelled;
@@ -395,8 +402,10 @@ contract ScrittaClearing is ZamaBscConfig {
         uint40 submitDeadline;
         uint40 fundDeadline;
         uint40 exitTime;
+        uint48 openedBlock;
+        uint48 receiptBlock;
         address[] participants;
-        uint256 obligationCount;
+        uint256 entryCount;
         uint256 confirmedCount;
         ebool funded;
         euint64 gross;
@@ -417,8 +426,10 @@ contract ScrittaClearing is ZamaBscConfig {
             submitDeadline: cycle.submitDeadline,
             fundDeadline: cycle.fundDeadline,
             exitTime: cycle.exitTime,
+            openedBlock: cycle.openedBlock,
+            receiptBlock: cycle.receiptBlock,
             participants: book.participants,
-            obligationCount: book.entries.length,
+            entryCount: book.entries.length,
             confirmedCount: book.confirmedCount,
             funded: cycle.funded,
             gross: book.gross,
@@ -431,24 +442,26 @@ contract ScrittaClearing is ZamaBscConfig {
         });
     }
 
-    struct ObligationView {
-        address debtor;
-        address creditor;
+    struct EntryView {
+        address low;
+        address high;
         address proposer;
         ScrittaNetting.EntryStatus status;
-        euint64 amount;
+        euint64 lowOwes;
+        euint64 highOwes;
         ebool matched;
     }
 
-    function getObligation(uint256 cycleId, uint256 obligationId) external view returns (ObligationView memory) {
+    function getEntry(uint256 cycleId, uint256 entryId) external view returns (EntryView memory) {
         ScrittaNetting.Book storage book = _books[cycleId];
-        ScrittaNetting.Entry memory entry = book.entryAt(obligationId);
-        return ObligationView({
-            debtor: book.participants[entry.debtor],
-            creditor: book.participants[entry.creditor],
+        ScrittaNetting.Entry memory entry = book.entryAt(entryId);
+        return EntryView({
+            low: book.participants[entry.low],
+            high: book.participants[entry.high],
             proposer: book.participants[entry.proposer],
             status: entry.status,
-            amount: entry.amount,
+            lowOwes: entry.lowOwes,
+            highOwes: entry.highOwes,
             matched: entry.matched
         });
     }
@@ -488,9 +501,9 @@ contract ScrittaClearing is ZamaBscConfig {
         return token.confidentialTransfer(to, amount);
     }
 
-    function _recordRefusal(uint256 cycleId, uint256 obligationId, RefusalReason reason) private {
-        ++refusedObligations;
-        emit ObligationRefused(cycleId, obligationId, reason);
+    function _recordRefusal(uint256 cycleId, uint256 entryId, RefusalReason reason) private {
+        ++refusedEntries;
+        emit PairRefused(cycleId, entryId, reason);
     }
 
     function _inPhase(uint256 cycleId, Phase expected) private view returns (Cycle storage cycle) {

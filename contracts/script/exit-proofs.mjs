@@ -18,7 +18,7 @@ const call = (functionName, args) => ({ to: clearing, data: encodeFunctionData({
 const read = (functionName, args) => publicClient.readContract({ address: clearing, abi, functionName, args });
 // In both runs A owes C 100 and B owes C 200. The other pairs file nothing.
 const DEBTS = [[0, 100n], [1, 200n]];
-const WINDOWS = [180, 60, 20]; // seconds for submitting, funding and the exit delay of the expired run
+const WINDOWS = LOCAL ? [180, 60, 20] : [420, 60, 20]; // seconds for submitting, funding and the exit delay of the expired run
 
 async function main() {
   await assertTestnet();
@@ -83,8 +83,9 @@ async function main() {
 
   async function expired() {
     // After opening the cycle the operator does nothing. Company B drives every open step.
-    const id = await toFunding("expired", WINDOWS, companies[1]);
+    // Its balance is read first, because a slow decryption could outlast the funding window.
     const start = await balanceOfB("expired: B's balance at the start");
+    const id = await toFunding("expired", WINDOWS, companies[1]);
     await send("expired: B deposits, nobody else does", companies[1], call("deposit", [id, ...of(b, 3)]));
     const { exitTime } = await read("getCycle", [id]);
     if (LOCAL) {

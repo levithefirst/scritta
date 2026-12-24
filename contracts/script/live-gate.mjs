@@ -5,19 +5,12 @@
 //
 // The four company keys are derived from the deployer key, so no other secret is stored.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { concat, decodeErrorResult, encodeFunctionData, formatEther, keccak256, parseEventLogs, stringToHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { ADDRESSES, assertTestnet, EXPLORER, loadEnvFile, LOCAL, publicClient, sdkFor, timed, tokenAbi, walletFor } from "./stack.mjs";
+import { encodeDeployData, encodeFunctionData, formatEther } from "viem";
+import { abi, auditor, companies, createRunner, deployer, env, eventArgs, expect, NAMES, onToken, PHASE, USDC } from "./runner.mjs";
+import { ADDRESSES, assertTestnet, EXPLORER, LOCAL, publicClient, sdkFor, timed, tokenAbi } from "./stack.mjs";
 
 const here = new URL(".", import.meta.url);
-const env = { ...loadEnvFile(new URL("../../.env.testnet", here).pathname), ...process.env };
 const artifact = (file, name) => JSON.parse(readFileSync(new URL(`../out/${file}/${name}.json`, here)));
-const clearingArtifact = artifact("ScrittaClearing.sol", "ScrittaClearing");
-const { abi } = clearingArtifact;
-
-const USDC = 1_000_000n;
-const NAMES = ["A", "B", "C", "D"];
-const PHASE = { Funding: 3, Settled: 6 };
 // The 8 obligations in 6 pair entries: x, y, what x owes y, what y owes x, in cUSDC.
 // Every pair files, so the entries themselves say nothing about who trades with whom.
 const PAIRS = [
@@ -27,91 +20,16 @@ const PAIRS = [
 const EXPECTED_NET = [-5_000n, -10_000n, 15_000n, 0n];
 const WRAP = 40_000n * USDC; // differs from every obligation, because wrapping is public
 
-const key = LOCAL
-  ? "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" // public anvil test key
-  : env.DEPLOYER_PRIVATE_KEY;
-if (!key) throw new Error("DEPLOYER_PRIVATE_KEY is not set. See README, live scenario.");
-const deployer = privateKeyToAccount(key.startsWith("0x") ? key : `0x${key}`);
-const companies = NAMES.map((name) => privateKeyToAccount(keccak256(concat([key.startsWith("0x") ? key : `0x${key}`, stringToHex(`scritta-company-${name}`)]))));
-
 const record = { chainId: LOCAL ? 31337 : 97, startedAt: new Date().toISOString(), transactions: [], checks: {}, latency: {} };
-let gasPrice = 0n;
-
-function explain(error) {
-  const data = error.walk?.((e) => typeof e.data === "string")?.data ?? error.data;
-  try {
-    const { errorName, args } = decodeErrorResult({ abi, data });
-    return `${errorName}(${args?.join(", ") ?? ""})`;
-  } catch {
-    return error.shortMessage ?? error.message;
-  }
-}
-
-const nonces = new Map();
-async function nextNonce(address) {
-  if (!nonces.has(address)) nonces.set(address, publicClient.getTransactionCount({ address, blockTag: "pending" }));
-  const current = nonces.get(address);
-  nonces.set(address, current.then((n) => n + 1));
-  return current;
-}
-
-// Sends one transaction. expectRevert sends it with fixed gas, so the refusal itself lands on-chain.
-async function send(label, account, request, { expectRevert = false } = {}) {
-  const base = { account: account.address, to: request.to, data: request.data, value: request.value };
-  let reason;
-  if (expectRevert) {
-    reason = await publicClient.call(base).then(() => null, explain);
-    if (!reason) throw new Error(`${label}: expected a refusal but the call succeeds`);
-  }
-  // Public RPC nodes can lag a block behind each other, so an estimate gets three tries.
-  let gas = expectRevert ? 600_000n : undefined;
-  for (let attempt = 1; !gas; ++attempt) {
-    try {
-      gas = ((await publicClient.estimateGas(base)) * 120n) / 100n;
-    } catch (error) {
-      if (LOCAL || attempt === 3) throw new Error(`${label}: ${explain(error)}`);
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    }
-  }
-  const start = performance.now();
-  const nonce = await nextNonce(account.address);
-  const hash = await walletFor(account).sendTransaction({ ...base, account, gas, gasPrice, nonce });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 60_000, confirmations: LOCAL ? 1 : 2 });
-  const seconds = Number(((performance.now() - start) / 1000).toFixed(2));
-  const wanted = expectRevert ? "reverted" : "success";
-  record.transactions.push({ label, hash, status: receipt.status, gasUsed: Number(receipt.gasUsed), seconds, ...(reason && { reason }) });
-  console.log(`${receipt.status.padEnd(8)} ${String(receipt.gasUsed).padStart(8)} gas ${seconds}s ${label}${reason ? ` -> ${reason}` : ""}`);
-  if (receipt.status !== wanted) throw new Error(`${label}: status ${receipt.status}, wanted ${wanted}`);
-  return receipt;
-}
-
 let clearing = LOCAL ? undefined : env.SCRITTA_CLEARING;
 let token = ADDRESSES.cUSDCMock;
 const call = (functionName, args) => ({ to: clearing, data: encodeFunctionData({ abi, functionName, args }) });
-const onToken = (to, functionName, args) => ({ to, data: encodeFunctionData({ abi: tokenAbi, functionName, args }) });
 const read = (functionName, args) => publicClient.readContract({ address: clearing, abi, functionName, args });
-const expect = (condition, message) => {
-  if (!condition) throw new Error(`check failed: ${message}`);
-};
-
-// The coprocessor needs a moment to publish a new ciphertext, so decryption is retried.
-async function patiently(label, work) {
-  const started = performance.now();
-  for (let attempt = 1; ; ++attempt) {
-    try {
-      const value = await work();
-      record.latency[label] = Number(((performance.now() - started) / 1000).toFixed(2));
-      return value;
-    } catch (error) {
-      if (attempt === 6) throw new Error(`${label}: ${error.message} ${error.cause?.message ?? ""}`);
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-    }
-  }
-}
 
 async function main() {
   await assertTestnet();
-  gasPrice = await publicClient.getGasPrice();
+  const { gasPrice, send, patiently, fundGas } = await createRunner(record);
+  record.gasPriceWei = Number(gasPrice);
   const startBalance = await publicClient.getBalance({ address: deployer.address });
   console.log(`deployer ${deployer.address} has ${formatEther(startBalance)} native, gas price ${gasPrice}`);
   const sdks = companies.map(sdkFor);
@@ -126,8 +44,7 @@ async function main() {
     token = mock.contractAddress;
   }
   if (!clearing) {
-    const { encodeDeployData } = await import("viem");
-    const data = encodeDeployData({ abi, bytecode: clearingArtifact.bytecode.object, args: [token] });
+    const data = encodeDeployData({ abi, bytecode: artifact("ScrittaClearing.sol", "ScrittaClearing").bytecode.object, args: [token] });
     clearing = (await send("deploy ScrittaClearing", deployer, { data })).contractAddress;
   }
   record.clearing = clearing;
@@ -135,12 +52,7 @@ async function main() {
   record.companies = Object.fromEntries(NAMES.map((name, i) => [name, companies[i].address]));
   console.log(`clearing ${clearing}`);
 
-  const perCompany = gasPrice * BigInt(env.COMPANY_GAS_BUDGET ?? 12_000_000);
-  await Promise.all(companies.map(async (company, i) => {
-    const missing = perCompany - (await publicClient.getBalance({ address: company.address }));
-    if (missing > 0n) await send(`gas for ${NAMES[i]}`, deployer, { to: company.address, value: missing });
-  }));
-
+  await fundGas();
   const until = Math.floor(Date.now() / 1000) + 86_400;
   await Promise.all(companies.map(async (company, i) => {
     if (LOCAL) {
@@ -156,7 +68,7 @@ async function main() {
 
   // ---- open and join
   const opened = await send("open cycle", deployer, call("openCycle", [companies.map((c) => c.address), 3600, 3600, 3600]));
-  const cycleId = parseEventLogs({ abi, logs: opened.logs, eventName: "CycleOpened" })[0].args.cycleId;
+  const cycleId = eventArgs(opened, "CycleOpened").cycleId;
   record.cycleId = Number(cycleId);
   await Promise.all(companies.map((c, i) => send(`${NAMES[i]} joins`, c, call("join", [cycleId]))));
 
@@ -180,7 +92,7 @@ async function main() {
     let next = 0;
     return Object.fromEntries(wanted[who].map(([name, amounts]) => [name, [...amounts.map(() => encryptedValues[next++]), inputProof]]));
   }));
-  const idOf = (receipt) => parseEventLogs({ abi, logs: receipt.logs, eventName: "PairProposed" })[0].args.entryId;
+  const idOf = (receipt) => eventArgs(receipt, "PairProposed").entryId;
   const address = (i) => companies[i].address;
   const REFUSED = 4;
   const statusOf = async (id) => (await read("getEntry", [cycleId, id])).status;
@@ -215,6 +127,9 @@ async function main() {
   record.checks.a = "6 pair entries (8 obligations) confirmed by both sides, 1 fake debt refused, 1 mismatch refused";
 
   // ---- (b) encrypted netting, in one transaction when it fits
+  // The operator cannot cut submissions short. The books close early only when everyone is ready.
+  await send("operator tries to close early", deployer, call("closeSubmissions", [cycleId]), { expectRevert: true });
+  await Promise.all(companies.map((c, i) => send(`${NAMES[i]} signals ready`, c, call("signalReady", [cycleId]))));
   await send("close submissions", deployer, call("closeSubmissions", [cycleId]));
   let nettingTransactions = 0;
   for (let batch = 100n; Number((await read("getCycle", [cycleId])).phase) < PHASE.Funding;) {
@@ -242,6 +157,22 @@ async function main() {
     .then(() => null, (error) => `${error.name}: ${error.message}`);
   expect(snoop, "A must not decrypt C's net");
   record.checks.d = `4 of 4 companies decrypted their own net. A decrypting C's net was refused: ${snoop.slice(0, 200)}`;
+
+  // ---- scoped auditor view: A lets one auditor read A's net, and nothing else
+  await send("A grants an auditor view of its own net", companies[0], call("grantAuditorView", [cycleId, auditor.address]));
+  record.auditor = auditor.address;
+  const auditorSdk = sdkFor(auditor);
+  const audit = (handle) => auditorSdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: clearing }]);
+  const seen = await patiently("the auditor decrypts A's net", async () => (await audit(positions[0].netPayable))[positions[0].netPayable]);
+  expect(BigInt(seen) === 5_000n * USDC, `the auditor sees ${seen}`);
+  const entry = await read("getEntry", [cycleId, ids[0]]);
+  const refusals = await Promise.all([["C's net", positions[2].netReceivable], ["A's gross payables", positions[0].payables], ["the A-B entry", entry.lowOwes]].map(async ([what, handle]) => {
+    const refusal = await audit(handle).then(() => null, (error) => error.name);
+    expect(refusal, `the auditor must not decrypt ${what}`);
+    return `${what}: ${refusal}`;
+  }));
+  auditorSdk.terminate();
+  record.checks.auditor = `the auditor decrypted A's net payable of 5,000 and was refused everything else tried (${refusals.join(", ")})`;
 
   // ---- (c) settlement in cUSDC
   await Promise.all(companies.map((c, i) => send(`${NAMES[i]} deposits an encrypted amount`, c, call("deposit", [cycleId, ...inputs[i].deposit]))));
@@ -297,7 +228,6 @@ const { seconds } = await timed(() => main().catch((error) => {
 }));
 record.totalSeconds = seconds;
 record.totalGas = record.transactions.reduce((sum, t) => sum + t.gasUsed, 0);
-record.gasPriceWei = Number(gasPrice);
 const folder = new URL(LOCAL ? "../cache/" : "../../docs/", here);
 mkdirSync(folder, { recursive: true });
 const name = record.error ? "live-gate.failed.json" : "live-gate.json";

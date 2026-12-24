@@ -71,7 +71,8 @@ async function main() {
   const read = (functionName, args) => publicClient.readContract({ address, abi: clearingAbi, functionName, args });
   const cycleId = BigInt(id);
   const cycle = await read("getCycle", [cycleId]);
-  if (!report(cycle.phase === SETTLED && cycle.totalsVerified, `cycle ${id} is settled with a verified receipt`, `phase ${cycle.phase}`)) return;
+  const sealed = cycle.phase === SETTLED && !cycle.revealTotals;
+  if (!report(sealed || (cycle.phase === SETTLED && cycle.totalsVerified), `cycle ${id} is settled ${sealed ? "with sealed totals" : "with a verified receipt"}`, `phase ${cycle.phase}`)) return;
 
   const [entries, positions] = await Promise.all([
     Promise.all(Array.from({ length: Number(cycle.entryCount) }, (_, i) => read("getEntry", [cycleId, BigInt(i)]))),
@@ -97,6 +98,12 @@ async function main() {
     "every counted entry has a KMS-verified agreement of both sides", `${confirmed.length} of ${entries.length} entries counted`);
   report(answered.filter((e) => e.status !== STATUS.Confirmed).every((e) => events.get(e.matched) === 0n), "every mismatch was refused on a KMS-verified bit");
   report(events.get(cycle.funded) === 1n, "settlement ran on a KMS-verified funding bit");
+
+  if (sealed) {
+    const opened = (await Promise.all(totals.map(isPublic))).filter(Boolean).length;
+    report(opened === 0 && totals.every((handle) => !events.has(handle)), "the three totals are sealed: not publicly decryptable and never opened");
+    return;
+  }
 
   const stored = [cycle.grossTotal, cycle.cancelledTotal, cycle.netTotal];
   report(totals.every((handle, i) => events.get(handle) === stored[i]), "PublicDecryptionVerified event matches the stored totals");

@@ -1,4 +1,5 @@
-// Plays one full live cycle through the real page: a wallet and two practice companies on BSC Testnet.
+// Plays one full live cycle through the real page: a wallet and three practice companies on BSC Testnet.
+// It also reloads the page in the middle of a KMS wait and continues from there.
 //
 //   npm run build && npm run preview          in one terminal
 //   node e2e/workspace.cjs [url]              needs Playwright, and a funded key in ../.env.testnet
@@ -67,14 +68,15 @@ async function provider(_source, { method, params }) {
   };
   const be = async (who) => { await page.locator(".account", { hasText: who }).click(); await page.waitForTimeout(1500); };
   const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); };
-  const W = "Your wallet", P1 = "Practice company 1", P2 = "Practice company 2";
+  const W = "Your wallet", P1 = "Practice company 1", P2 = "Practice company 2", P3 = "Practice company 3";
+  const ALL = [W, P1, P2, P3];
 
   try {
     await page.goto(`${url}/app`);
     await shot("ws-0-start");
     await act("Connect a wallet");
-    await act("Add 2 practice companies");
-    for (const who of [W, P1, P2]) {
+    await act("Add 3 practice companies");
+    for (const who of ALL) {
       await be(who);
       await page.waitForSelector("text=Deposits allowed");
       const money = page.getByRole("button", { name: "Get 100,000 test cUSDC" });
@@ -82,7 +84,7 @@ async function provider(_source, { method, params }) {
     }
     await be(W);
     await act("Open a cycle");
-    for (const who of [W, P1, P2]) { await be(who); await act("Join this cycle"); }
+    for (const who of ALL) { await be(who); await act("Join this cycle"); }
 
     // who files, with whom, I owe, they owe
     for (const [who, other, iOwe, theyOwe] of [[W, P1, "300", ""], [W, P2, "", "250"], [P1, P2, "200", "0"]]) {
@@ -101,9 +103,13 @@ async function provider(_source, { method, params }) {
       await entry.locator("input").nth(1).fill(theyOwe);
       await act("Confirm with my numbers", entry);
     }
+    // P3 trades with nobody. It files zeros, and the others confirm them, each in one click.
+    for (const who of [P3, W, P1, P2]) { await be(who); await act("Zero-pad all pairs"); }
+    await shot("ws-1b-padded");
+    for (const who of ALL) { await be(who); await act("I have nothing left to file"); }
     await be(W);
     await act("Close and compute the net");
-    for (const [who, expected] of [[W, "You pay 50"], [P1, "You receive 100"], [P2, "You pay 50"]]) {
+    for (const [who, expected] of [[W, "You pay 50"], [P1, "You receive 100"], [P2, "You pay 50"], [P3, "You pay nothing"]]) {
       await be(who);
       await act("Reveal my net");
       const net = await page.locator(".net-value").innerText();
@@ -113,7 +119,16 @@ async function provider(_source, { method, params }) {
       await act(expected.startsWith("You pay") ? "Deposit 50 cUSDC" : "Deposit an encrypted zero");
     }
     await be(W);
-    await act("Settle the net");
+    await page.fill("#auditor", "0x000000000000000000000000000000000000dEaD");
+    await act("Grant the auditor view");
+    // Close the page while Zama's network is working, then continue.
+    await page.getByRole("button", { name: "Settle the net" }).click();
+    await page.waitForFunction(() => document.querySelector(".stage-track .now")?.textContent === "KMS proof", null, { timeout: 90_000 });
+    await shot("ws-2b-kms");
+    await page.reload();
+    await act("Connect a wallet");
+    await page.waitForSelector(".facts");
+    await act("Continue");
     await page.waitForSelector(".receipt dl", { timeout: 20_000 });
     const totals = await page.locator(".receipt dd").allInnerTexts();
     if (totals.join() !== "750,650,100") throw new Error(`receipt shows ${totals}`);

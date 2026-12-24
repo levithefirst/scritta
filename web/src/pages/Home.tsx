@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loop, type Stage, type View } from "../components/Loop";
 import { AsyncNote, Mark, External, Origin, Tx, useAsync } from "../components/ui";
 import { read, short, usdc } from "../lib/chain";
-import { FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
+import { ReflowTable } from "../components/ReflowTable";
+import { exitTx, FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
 import { fhe } from "../lib/preload";
 
 const STEPS: { title: string; see: string; links: [string, string][] }[] = [
@@ -27,6 +28,23 @@ const STEPS: { title: string; see: string; links: [string, string][] }[] = [
     see: "15,000 settled instead of 120,000.",
     links: [["settle all in cUSDC", "the settlement"], ["verify receipt totals with KMS proof", "the receipt"]],
   },
+];
+const GRANT = "A grants an auditor view of its own net";
+const COMPARE = [
+  ["Who sees your amounts", "Everyone", "The operator of the clearinghouse", "Only the two sides of each debt"],
+  ["Who does the netting", "Anyone, on open books", "The operator, on books it can read", "The contract, on encrypted books"],
+  ["If someone invents a debt", "Anyone can check it, and read it", "You trust the operator to catch it", "It counts only if the other side confirms"],
+  ["If the operator stops", "The contract keeps running", "You wait for the operator", "You take your deposit back yourself"],
+  ["Showing an auditor", "Everyone sees everything", "The operator writes a report", <>You open your own net, and only that. <Tx hash={tx(GRANT)}>A live grant</Tx></>],
+];
+const PRIMITIVES = [
+  ["FHE.eq", "checks that both sides entered the same numbers"],
+  ["FHE.add", "adds up what each company owes and is owed"],
+  ["FHE.lt", "finds out which of the two is larger"],
+  ["FHE.sub", "takes one from the other to get the net"],
+  ["FHE.select", "keeps the right result without saying which"],
+  ["FHE.le", "checks that every deposit covers its debt"],
+  ["ERC-7984 cUSDC", "moves the net with the amount encrypted"],
 ];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const bringIntoView = (element: Element | null) =>
@@ -127,6 +145,7 @@ export function Home() {
     <>
       <section className="hero">
         <div className="hero-copy">
+          <p className="quote">"Public Settlement, Private Books"</p>
           <h1>Settle what you owe each other without showing who owed whom.</h1>
           <p className="lead">
             Scritta lets a group of businesses cancel out the debts they owe each other in a loop, and move only the
@@ -134,7 +153,7 @@ export function Home() {
           </p>
           <div className="row">
             <button type="button" className="button primary" onClick={() => void play()} disabled={playing}>Run the 4-company demo</button>
-            <button type="button" className="button" onClick={inspect}>Inspect as competitor</button>
+            <button type="button" className="button" onClick={inspect}>See what a competitor sees on BscScan</button>
           </div>
           <p className="muted small-text">No wallet needed. The demo replays a real run on BSC Testnet.</p>
         </div>
@@ -174,6 +193,18 @@ export function Home() {
         </section>
       )}
 
+      <section className="block">
+        <h2>Why clear debts together</h2>
+        <p>
+          In this demo the group needs 15,000 in cash instead of 120,000, which is 87.5% less. That is one example, not a
+          forecast. Netting between many parties is an old idea with real results: CLS, which settles currency trades for
+          large banks, says its netting <External href="https://www.cls-group.com/products/settlement/clssettlement/">cuts funding needs by over 96%</External>.
+          For small firms, a study of real data from the Sardex network in Sardinia found <External href="https://www.mdpi.com/1911-8074/13/12/295">about
+          25% less net debt from clearing alone, and 50% with mutual credit</External>. Both need an operator who can see the books. Scritta does not.
+        </p>
+        <ReflowTable label="Public chain, trusted clearinghouse and Scritta compared" head={["Question", "Public chain", "Trusted clearinghouse", "Scritta"]} rows={COMPARE} />
+      </section>
+
       <section className="split" id="competitor">
         <div>
           <h2>A competitor opens BscScan and sees no amounts</h2>
@@ -182,7 +213,7 @@ export function Home() {
             directions of a pair are always filed, and an encrypted zero looks like any other number, so even who owes
             whom stays hidden.
           </p>
-          <button type="button" className="button" onClick={inspect} disabled={inspection.state.status === "pending"}>Inspect as competitor</button>
+          <button type="button" className="button" onClick={inspect} disabled={inspection.state.status === "pending"}>See what a competitor sees on BscScan</button>
           <AsyncNote state={inspection.state} retry={inspection.retry} />
         </div>
         <div className="ledger" aria-live="polite">
@@ -211,6 +242,10 @@ export function Home() {
             In an open cycle on BSC Testnet, company A claims that company B owes it 50,000. B never agreed. Press the
             button and your browser asks the live contract to accept A's claim.
           </p>
+          <p className="small-text">
+            <strong>Live:</strong> the button makes a read-only check. It costs nothing and leaves no transaction. <strong>Recorded:</strong> A
+            also tried it with a real transaction, which <Tx hash={tx("A tries to confirm its own claim")}>reverted on BscScan</Tx>.
+          </p>
           <button type="button" className="button" disabled={fake.state.status === "pending"} onClick={() => void fake.run("Asking the contract on BSC Testnet", tryFakeDebt)}>Try a fake debt</button>
           <AsyncNote state={fake.state} retry={fake.retry} />
         </div>
@@ -222,11 +257,7 @@ export function Home() {
               <p>{fake.state.value === "DeadlinePassed"
                 ? "The contract answered DeadlinePassed. The claim was never confirmed, so it counts for nothing."
                 : "The contract answered OnlyCounterpartyCanConfirm. Only B can confirm a debt of B."}</p>
-              <p className="links">
-                <Tx hash={FAKE.filedIn}>The claim</Tx>
-                <Tx hash={tx("A tries to confirm its own claim")}>A recorded refusal on BscScan</Tx>
-              </p>
-              <p className="muted small-text">This was a read-only call to the contract, so it cost nothing and left no transaction.</p>
+              <p className="links"><Tx hash={FAKE.filedIn}>The claim on BscScan</Tx></p>
             </>
           ) : (
             <p className="empty"><LockSimple size={28} aria-hidden /><span>The contract's answer will appear here.</span></p>
@@ -234,10 +265,45 @@ export function Home() {
         </div>
       </section>
 
+      <section className="split" id="exit">
+        <div>
+          <h2>What if we disappear?</h2>
+          <p>
+            Your deposit does not depend on us. When the deadlines pass, any company takes its own deposit back with one
+            transaction. It needs no operator, no website and no answer from Zama's network.
+          </p>
+          <p>We tested it: the operator opened a cycle and then did nothing more. Company B left with its money.</p>
+        </div>
+        <div className="ledger">
+          <div className="ledger-head"><span>Real transactions, both ways out</span><Origin kind="Recorded" /></div>
+          <h3>The operator vanished</h3>
+          <p className="links">
+            <Tx hash={exitTx("expired: B deposits, nobody else does")}>B deposits</Tx>
+            <Tx hash={exitTx("CycleExpired: B leaves with its deposit, without the operator")}>CycleExpired, B gets it back</Tx>
+          </p>
+          <h3>Someone deposited too little</h3>
+          <p className="links">
+            <Tx hash={exitTx("CycleRefused: the underfunded cycle is refused")}>CycleRefused</Tx>
+            <Tx hash={exitTx("refund: B takes its deposit back")}>B is refunded</Tx>
+          </p>
+          <p className="muted small-text">The contract says that the cycle was short, never who was short or by how much.</p>
+        </div>
+      </section>
+
+      <section className="block" id="how">
+        <h2>How it's built</h2>
+        <p>The contract computes on encrypted numbers with Zama's FHEVM. These are the operations it uses.</p>
+        <ul className="primitives">{PRIMITIVES.map(([name, does]) => <li key={name}><code>{name}</code><span>{does}</span></li>)}</ul>
+        <p>
+          A <strong>KMS proof</strong> is a signed answer: Zama's key network decrypts one value that the contract made
+          public, and the contract checks the signatures before it believes the answer.
+        </p>
+      </section>
+
       <section className="closing">
         <h2>Clear your own group</h2>
         <p>
-          Open a cycle with 3 to 20 companies and test money. No partners at hand? The app can create practice companies
+          Open a cycle with 4 to 20 companies and test money. No partners at hand? The app can create practice companies
           in your browser, so you can play every side.
         </p>
         <a className="button primary" href="/app">Open the workspace <ArrowRight size={18} aria-hidden /></a>

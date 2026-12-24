@@ -37,6 +37,11 @@ export interface Cycle {
   submitDeadline: number;
   fundDeadline: number;
   exitTime: number;
+  receiptBlock: number;
+  openedBlock: number;
+  revealTotals: boolean;
+  invitedCount: number;
+  readyCount: number;
   participants: readonly Address[];
   entryCount: bigint;
   confirmedCount: bigint;

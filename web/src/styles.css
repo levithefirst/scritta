@@ -57,6 +57,8 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 .link { font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .row { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: center; }
 .external { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 32px; }
+p:not(.links) > .external, td .external { display: inline; min-height: 0; }
+p:not(.links) > .external svg, td .external svg { margin-left: 0.25rem; vertical-align: -0.1em; }
 .links { display: flex; flex-wrap: wrap; gap: 0.1rem 1.25rem; font-size: 0.9375rem; }
 
 .hero { display: grid; gap: 2.5rem; padding-block: clamp(1.5rem, 5vw, 4rem) clamp(3rem, 7vw, 5rem); align-items: center; }
@@ -150,11 +152,23 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 .document p, .document li { margin-block: 0.6rem; max-width: 72ch; }
 .document pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; overflow-x: auto; }
 .record { color: var(--highlight-text); font-weight: 550; }
-.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); margin-block: 1rem; }
-table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
-th, td { text-align: left; vertical-align: top; padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--line); min-width: 8rem; }
-th { background: var(--panel); font-weight: 600; }
+.document img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; border: 1px solid var(--line); margin-block: 1rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
+th { background: var(--panel); font-weight: 600; overflow-wrap: normal; }
 tr:last-child td { border-bottom: 0; }
+@media (max-width: 760px) {
+  .reflow { border: 0; }
+  .reflow, .reflow tbody, .reflow tr, .reflow td { display: block; }
+  .reflow thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .reflow tr { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.9rem; margin-bottom: 0.75rem; }
+  .reflow td { padding: 0.5rem 0; }
+  .reflow td + td { border-top: 1px solid var(--line); }
+  .reflow td, .reflow tr:last-child td { border-bottom: 0; }
+  .reflow td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 550; margin-bottom: 0.1rem; }
+  .reflow td:first-child { font-weight: 600; }
+  .reflow td:first-child::before { font-weight: 550; }
+}
 
 @media (min-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 4rem; }
@@ -205,3 +219,17 @@ tr:last-child td { border-bottom: 0; }
 .phase-track li.now { border-color: var(--highlight); color: var(--text); font-weight: 600; }
 @media (min-width: 640px) { .pair-fields { grid-template-columns: 1fr 1fr 1fr; } }
 @media (min-width: 960px) { .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); align-items: start; } }
+
+.quote { font: italic 500 1.15rem/1.3 var(--serif); color: var(--highlight-text); }
+.block { display: grid; gap: 1.1rem; padding-block: clamp(3rem, 7vw, 5.5rem); border-top: 1px solid var(--line); }
+.block table { margin-block: 0.5rem 0; }
+.block td:last-child { font-weight: 550; }
+.primitives { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); border-top: 1px solid var(--line); }
+.primitives li { display: grid; gap: 0.2rem; padding: 0.85rem 1rem 0.85rem 0; border-bottom: 1px solid var(--line); }
+.primitives code { font-size: 1rem; font-weight: 600; color: var(--accent-text); }
+.timeline { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.5rem; }
+.check { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.25rem 0.6rem; align-items: start; min-height: 44px; }
+.check input { width: 1.35rem; height: 1.35rem; margin: 0.15rem 0 0; accent-color: var(--accent); }
+.in-flight { display: grid; gap: 0.75rem; }
+.stage-track { grid-template-columns: repeat(4, 1fr); }
+.aside-note { border-left: 3px solid var(--highlight); padding-left: 0.9rem; }

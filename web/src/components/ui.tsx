@@ -60,13 +60,18 @@ export function useAsync<T>() {
   return { state, run, retry };
 }
 
-function Elapsed({ since }: { since: number }) {
+const clock = (ms: number) => {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  return seconds < 120 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+};
+
+export function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  return <span className="elapsed" aria-hidden>{Math.max(0, Math.round((now - since) / 1000))} s</span>;
+  return <span className="elapsed" aria-hidden>{clock(now - since)}</span>;
 }
 
 /** Pending text with a clock, or the error with a retry button. Renders nothing otherwise. */

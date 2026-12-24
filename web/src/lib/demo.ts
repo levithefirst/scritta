@@ -1,5 +1,6 @@
 import { hexToBigInt, type Address, type Hex } from "viem";
 import fake from "../../../docs/fake-debt.json";
+import exits from "../../../docs/exit-proofs.json";
 import gate from "../../../docs/live-gate.json";
 import { CLEARING, publicClient, read, type Cycle, type Entry } from "./chain";
 import { explainContractError } from "./errors";
@@ -17,6 +18,12 @@ export const PAIRS: readonly [number, number, number, number][] = [
 
 export const tx = (label: string): Hex => {
   const found = gate.transactions.find((t) => t.label === label);
+  if (!found) throw new Error(`no recorded transaction "${label}"`);
+  return found.hash as Hex;
+};
+
+export const exitTx = (label: string): Hex => {
+  const found = exits.transactions.find((t) => t.label === label);
   if (!found) throw new Error(`no recorded transaction "${label}"`);
   return found.hash as Hex;
 };

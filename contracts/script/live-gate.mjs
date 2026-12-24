@@ -18,10 +18,11 @@ const { abi } = clearingArtifact;
 const USDC = 1_000_000n;
 const NAMES = ["A", "B", "C", "D"];
 const PHASE = { Funding: 3, Settled: 6 };
-// debtor, creditor, amount in cUSDC
-const OBLIGATIONS = [
-  [0, 1, 20_000n], [1, 2, 25_000n], [2, 3, 15_000n], [3, 0, 20_000n],
-  [0, 2, 10_000n], [2, 0, 5_000n], [1, 3, 15_000n], [3, 1, 10_000n],
+// The 8 obligations in 6 pair entries: x, y, what x owes y, what y owes x, in cUSDC.
+// Every pair files, so the entries themselves say nothing about who trades with whom.
+const PAIRS = [
+  [0, 1, 20_000n, 0n], [1, 2, 25_000n, 0n], [2, 3, 15_000n, 0n],
+  [3, 0, 20_000n, 0n], [0, 2, 10_000n, 5_000n], [1, 3, 15_000n, 10_000n],
 ];
 const EXPECTED_NET = [-5_000n, -10_000n, 15_000n, 0n];
 const WRAP = 40_000n * USDC; // differs from every obligation, because wrapping is public
@@ -134,7 +135,7 @@ async function main() {
   record.companies = Object.fromEntries(NAMES.map((name, i) => [name, companies[i].address]));
   console.log(`clearing ${clearing}`);
 
-  const perCompany = gasPrice * BigInt(env.COMPANY_GAS_BUDGET ?? 8_000_000);
+  const perCompany = gasPrice * BigInt(env.COMPANY_GAS_BUDGET ?? 12_000_000);
   await Promise.all(companies.map(async (company, i) => {
     const missing = perCompany - (await publicClient.getBalance({ address: company.address }));
     if (missing > 0n) await send(`gas for ${NAMES[i]}`, deployer, { to: company.address, value: missing });
@@ -160,52 +161,66 @@ async function main() {
   await Promise.all(companies.map((c, i) => send(`${NAMES[i]} joins`, c, call("join", [cycleId]))));
 
   // ---- encrypt: each company encrypts all of its own numbers under one proof
-  const FAKE = { claimant: 0, victim: 1, amount: 50_000n }; // A claims B owes A 50,000
-  const WRONG = { proposer: 2, debtor: 3, creditor: 2, claimed: 3_000n, answered: 300n }; // C says 3,000, D says 300
+  // A files a false A-B entry: "B owes me 50,000". C and D first disagree: C says 15,000, D says 1,500.
+  const FAKE = [0n, 50_000n];
+  const WRONG = 1_500n;
   const wanted = NAMES.map((_, who) => [
-    ...OBLIGATIONS.flatMap(([d, c, amount], i) => (d === who ? [[`propose-${i}`, amount]] : c === who ? [[`confirm-${i}`, amount]] : [])),
-    ...(who === FAKE.claimant ? [["fake", FAKE.amount]] : []),
-    ...(who === WRONG.proposer ? [["wrong-propose", WRONG.claimed]] : []),
-    ...(who === WRONG.debtor ? [["wrong-answer", WRONG.answered]] : []),
-    ["deposit", EXPECTED_NET[who] < 0n ? -EXPECTED_NET[who] : 0n],
+    ...PAIRS.flatMap(([x, y, xOwes, yOwes], i) =>
+      x === who ? [[`file-${i}`, [xOwes, yOwes]]] : y === who ? [[`file-${i}`, [yOwes, xOwes]]] : []),
+    ...(who === 0 ? [["fake", FAKE]] : []),
+    ...(who === 3 ? [["wrong", [0n, WRONG]]] : []),
+    ["deposit", [EXPECTED_NET[who] < 0n ? -EXPECTED_NET[who] : 0n]],
   ]);
   const inputs = await Promise.all(sdks.map(async (sdk, who) => {
     const { encryptedValues, inputProof } = await patiently(`encrypt inputs of ${NAMES[who]}`, () => sdk.encrypt({
-      values: wanted[who].map(([, amount]) => ({ type: "euint64", value: amount * USDC })),
+      values: wanted[who].flatMap(([, amounts]) => amounts.map((amount) => ({ type: "euint64", value: amount * USDC }))),
       contractAddress: clearing,
       userAddress: companies[who].address,
     }));
-    return Object.fromEntries(wanted[who].map(([name], i) => [name, [encryptedValues[i], inputProof]]));
+    let next = 0;
+    return Object.fromEntries(wanted[who].map(([name, amounts]) => [name, [...amounts.map(() => encryptedValues[next++]), inputProof]]));
   }));
-  const idOf = (receipt) => parseEventLogs({ abi, logs: receipt.logs, eventName: "ObligationProposed" })[0].args.obligationId;
+  const idOf = (receipt) => parseEventLogs({ abi, logs: receipt.logs, eventName: "PairProposed" })[0].args.entryId;
   const address = (i) => companies[i].address;
+  const REFUSED = 4;
+  const statusOf = async (id) => (await read("getEntry", [cycleId, id])).status;
+  const openMatches = async (label, ids) => {
+    const handles = await Promise.all(ids.map(async (id) => (await read("getEntry", [cycleId, id])).matched));
+    const opened = await patiently(`KMS opens ${label}`, () => publicSdk.decryption.decryptPublicValues(handles));
+    const results = handles.map((handle) => Boolean(opened.clearValues[handle]));
+    await send(`open ${label} with KMS proof`, deployer, call("resolveMatches", [cycleId, ids, results, opened.decryptionProof]));
+    return results;
+  };
 
-  // ---- (a) dual-sign: 8 real obligations, 1 fake claim, 1 mismatch
-  const ids = await Promise.all(OBLIGATIONS.map(async ([d, c], i) =>
-    idOf(await send(`${NAMES[d]} records obligation to ${NAMES[c]}`, companies[d], call("submitObligation", [cycleId, address(d), address(c), ...inputs[d][`propose-${i}`]])))));
-  const fakeId = idOf(await send("A claims B owes A, B never agreed", companies[0], call("submitObligation", [cycleId, address(1), address(0), ...inputs[0].fake])));
-  await send("A tries to confirm its own claim", companies[0], call("confirmObligation", [cycleId, fakeId, ...inputs[0].fake]), { expectRevert: true });
-  const wrongId = idOf(await send("C records an amount D disputes", companies[2], call("submitObligation", [cycleId, address(3), address(2), ...inputs[2]["wrong-propose"]])));
+  // ---- (a) dual-sign: a fake claim and a mismatch are refused, then 6 honest entries
   await Promise.all([
-    ...OBLIGATIONS.map(([d, c], i) => send(`${NAMES[c]} confirms obligation from ${NAMES[d]}`, companies[c], call("confirmObligation", [cycleId, ids[i], ...inputs[c][`confirm-${i}`]]))),
-    send("D answers with a different amount", companies[3], call("confirmObligation", [cycleId, wrongId, ...inputs[3]["wrong-answer"]])),
+    (async () => {
+      const id = idOf(await send("A files a fake debt of B", companies[0], call("submitPair", [cycleId, address(1), ...inputs[0].fake])));
+      await send("A tries to confirm its own claim", companies[0], call("confirmPair", [cycleId, id, ...inputs[0].fake]), { expectRevert: true });
+      await send("B rejects the fake debt", companies[1], call("rejectPair", [cycleId, id]));
+      expect((await statusOf(id)) === REFUSED, "the fake debt is refused");
+    })(),
+    (async () => {
+      const id = idOf(await send("C files its pair with D", companies[2], call("submitPair", [cycleId, address(3), ...inputs[2]["file-2"]])));
+      await send("D answers with a different amount", companies[3], call("confirmPair", [cycleId, id, ...inputs[3].wrong]));
+      const [agreed] = await openMatches("the disputed match bit", [id]);
+      expect(!agreed && (await statusOf(id)) === REFUSED, "the mismatch is refused");
+    })(),
   ]);
-
-  const answered = [...ids, wrongId];
-  const matchHandles = await Promise.all(answered.map(async (id) => (await read("getObligation", [cycleId, id])).matched));
-  const matches = await patiently("KMS opens 9 match bits", () => publicSdk.decryption.decryptPublicValues(matchHandles));
-  const results = matchHandles.map((handle) => Boolean(matches.clearValues[handle]));
-  expect(results.slice(0, 8).every(Boolean) && results[8] === false, `match bits are ${results}`);
-  await send("open match bits with KMS proof", deployer, call("resolveMatches", [cycleId, answered, results, matches.decryptionProof]));
+  const ids = await Promise.all(PAIRS.map(async ([x, y], i) =>
+    idOf(await send(`${NAMES[x]} files its pair with ${NAMES[y]}`, companies[x], call("submitPair", [cycleId, address(y), ...inputs[x][`file-${i}`]])))));
+  await Promise.all(PAIRS.map(([x, y], i) =>
+    send(`${NAMES[y]} confirms its pair with ${NAMES[x]}`, companies[y], call("confirmPair", [cycleId, ids[i], ...inputs[y][`file-${i}`]]))));
+  expect((await openMatches("6 match bits", ids)).every(Boolean), "all 6 honest entries match");
+  record.checks.a = "6 pair entries (8 obligations) confirmed by both sides, 1 fake debt refused, 1 mismatch refused";
 
   // ---- (b) encrypted netting, in one transaction when it fits
   await send("close submissions", deployer, call("closeSubmissions", [cycleId]));
   let nettingTransactions = 0;
   for (let batch = 100n; Number((await read("getCycle", [cycleId])).phase) < PHASE.Funding;) {
     try {
-      const receipt = await send(`netting batch of ${batch}`, deployer, call("computeNetting", [cycleId, batch]));
+      await send(`netting batch of ${batch}`, deployer, call("computeNetting", [cycleId, batch]));
       nettingTransactions++;
-      for (const { args } of parseEventLogs({ abi, logs: receipt.logs, eventName: "ObligationRefused" })) expect(args.obligationId === fakeId, "only the fake claim is refused");
     } catch (error) {
       if (batch === 1n) throw error;
       console.log(`batch of ${batch} does not fit: ${error.message}`);
@@ -213,9 +228,6 @@ async function main() {
       batch = batch > 8n ? 8n : batch / 2n;
     }
   }
-  const [EntryRefused] = [4];
-  for (const id of [fakeId, wrongId]) expect((await read("getObligation", [cycleId, id])).status === EntryRefused, `obligation ${id} is refused`);
-  record.checks.a = "8 obligations confirmed by both sides, 1 unconfirmed claim refused, 1 mismatch refused";
 
   // ---- (d) each company decrypts only its own net
   const positions = await Promise.all(companies.map((c) => read("getPosition", [cycleId, c.address])));
@@ -262,7 +274,8 @@ async function main() {
   record.checks.b = `gross ${gross / USDC}, cancelled ${cancelled / USDC} (${Number((cancelled * 1000n) / gross) / 10}% saved), net ${net / USDC}, in ${nettingTransactions} netting transaction(s)`;
 
   // ---- leak scan: no obligation amount as a 32-byte word in any calldata or log
-  const secrets = new Map([...OBLIGATIONS.map(([, , a]) => a), FAKE.amount, WRONG.claimed, WRONG.answered, 5_000n, 10_000n, 15_000n]
+  const secrets = new Map([...PAIRS.flatMap(([, , a, b]) => [a, b]), ...FAKE, WRONG, 5_000n, 10_000n, 15_000n]
+    .filter((amount) => amount > 0n)
     .map((amount) => [(amount * USDC).toString(16).padStart(64, "0"), amount]));
   const leaks = [];
   await Promise.all(record.transactions.filter((t) => !t.label.startsWith("verify receipt")).map(async ({ hash, label }) => {

@@ -15,6 +15,9 @@ import {ScrittaNetting} from "./ScrittaNetting.sol";
 /// deposited enough. If it is false the whole cycle is refused and everyone takes back their own
 /// deposit. The bit does not say who was short or by how much.
 ///
+/// Closing rule: nobody can cut submissions short. Before the submit deadline the books close only
+/// when every invited company has joined and signalled that it is ready.
+///
 /// There is no owner and no upgrade path. Every step after opening can be run by someone other
 /// than the cycle operator once its deadline has passed.
 contract ScrittaClearing is ZamaBscConfig {
@@ -47,18 +50,24 @@ contract ScrittaClearing is ZamaBscConfig {
         uint40 exitTime;
         uint8 paidCount;
         bool totalsVerified;
+        bool revealTotals;
+        uint8 invitedCount;
+        uint8 readyCount;
         uint48 openedBlock; // lets anyone find the cycle's events without an indexer
-        uint48 receiptBlock;
+        uint48 receiptBlock; // the last block with events of a settled cycle
         ebool funded;
         uint64 grossTotal; // set only by a KMS proof after settlement
         uint64 cancelledTotal;
         uint64 netTotal;
         mapping(address => bool) invited;
+        mapping(address => bool) ready;
         mapping(address => euint64) deposits;
         mapping(address => bool) paid;
     }
 
-    uint256 public constant MIN_PARTICIPANTS = 3;
+    /// @dev With 3 companies, one of them could subtract its own numbers from the public totals and
+    /// learn what the other two owe. See `revealTotals` for the same attack by two of 4 companies.
+    uint256 public constant MIN_PARTICIPANTS = 4;
     uint256 public constant MAX_PARTICIPANTS = ScrittaNetting.MAX_PARTICIPANTS;
     uint40 public constant MAX_WINDOW = 30 days;
 
@@ -72,7 +81,7 @@ contract ScrittaClearing is ZamaBscConfig {
     mapping(uint256 => ScrittaNetting.Book) private _books;
 
     // Scritta events carry ids, addresses and encrypted handles. They never carry an amount.
-    event CycleOpened(uint256 indexed cycleId, address indexed operator, address[] invited);
+    event CycleOpened(uint256 indexed cycleId, address indexed operator, address[] invited, bool revealTotals);
     event ParticipantJoined(uint256 indexed cycleId, address indexed participant);
     event PairProposed(
         uint256 indexed cycleId,
@@ -85,6 +94,7 @@ contract ScrittaClearing is ZamaBscConfig {
     );
     event PairConfirmed(uint256 indexed cycleId, uint256 indexed entryId);
     event PairRefused(uint256 indexed cycleId, uint256 indexed entryId, RefusalReason reason);
+    event ParticipantReady(uint256 indexed cycleId, address indexed participant);
     event SubmissionsClosed(uint256 indexed cycleId);
     event NettingAdvanced(uint256 indexed cycleId, uint256 entriesDone, uint256 participantsDone);
     event NettingCompleted(uint256 indexed cycleId, euint64 gross, euint64 cancelled, euint64 net);
@@ -97,6 +107,7 @@ contract ScrittaClearing is ZamaBscConfig {
     event ReceiptVerified(uint256 indexed cycleId);
     event CycleExpired(uint256 indexed cycleId);
     event DepositWithdrawn(uint256 indexed cycleId, address indexed participant, euint64 amount);
+    event AuditorViewGranted(uint256 indexed cycleId, address indexed participant, address indexed auditor);
 
     error WrongPhase(uint256 cycleId, Phase current);
     error TestnetOnly(uint256 chainId);
@@ -109,6 +120,9 @@ contract ScrittaClearing is ZamaBscConfig {
     error DepositMissing(uint256 cycleId, address account);
     error NothingToWithdraw(uint256 cycleId, address account);
     error ReceiptAlreadyVerified(uint256 cycleId);
+    error TotalsSealed(uint256 cycleId);
+    error AlreadyReady(uint256 cycleId, address account);
+    error InvalidAuditor();
 
     /// @dev Testnet only by construction: BSC Testnet (97) or a local test chain (31337).
     constructor(IERC7984Minimal token_) {
@@ -118,13 +132,27 @@ contract ScrittaClearing is ZamaBscConfig {
 
     // ------------------------------------------------------------------ open and join
 
-    /// @param submitWindow seconds for joining, submitting and confirming
-    /// @param fundWindow seconds after that for netting and funding
-    /// @param exitDelay seconds after that until any participant can take its deposit back
+    /// @notice Opens a cycle whose three totals become public after settlement.
     function openCycle(address[] calldata invited, uint40 submitWindow, uint40 fundWindow, uint40 exitDelay)
         external
         returns (uint256 cycleId)
     {
+        return openCycle(invited, submitWindow, fundWindow, exitDelay, true);
+    }
+
+    /// @param submitWindow seconds for joining, submitting and confirming
+    /// @param fundWindow seconds after that for netting and funding
+    /// @param exitDelay seconds after that until any participant can take its deposit back
+    /// @param revealTotals true publishes the three totals after settlement. False seals them for
+    /// good: nobody can decrypt them, participants included, because two of 4 companies that share
+    /// their own numbers could subtract them from the totals and learn about the other two.
+    function openCycle(
+        address[] calldata invited,
+        uint40 submitWindow,
+        uint40 fundWindow,
+        uint40 exitDelay,
+        bool revealTotals
+    ) public returns (uint256 cycleId) {
         if (invited.length < MIN_PARTICIPANTS || invited.length > MAX_PARTICIPANTS) {
             revert InvalidParticipantCount(invited.length);
         }
@@ -137,6 +165,9 @@ contract ScrittaClearing is ZamaBscConfig {
         Cycle storage cycle = _cycles[cycleId];
         cycle.operator = msg.sender;
         cycle.phase = Phase.Open;
+        cycle.revealTotals = revealTotals;
+        // forge-lint: disable-next-line(unsafe-typecast)
+        cycle.invitedCount = uint8(invited.length);
         cycle.openedBlock = uint48(block.number);
         uint40 submitDeadline = uint40(block.timestamp) + submitWindow;
         cycle.submitDeadline = submitDeadline;
@@ -146,7 +177,7 @@ contract ScrittaClearing is ZamaBscConfig {
             if (cycle.invited[invited[i]]) revert DuplicateInvite(invited[i]);
             cycle.invited[invited[i]] = true;
         }
-        emit CycleOpened(cycleId, msg.sender, invited);
+        emit CycleOpened(cycleId, msg.sender, invited, revealTotals);
     }
 
     function join(uint256 cycleId) external {
@@ -174,6 +205,7 @@ contract ScrittaClearing is ZamaBscConfig {
         entryId = _books[cycleId].propose(
             msg.sender, counterparty, FHE.fromExternal(iOwe, inputProof), FHE.fromExternal(theyOwe, inputProof)
         );
+        _clearReady(cycleId, entryId);
         emit PairProposed(cycleId, entryId, msg.sender, counterparty);
     }
 
@@ -190,6 +222,7 @@ contract ScrittaClearing is ZamaBscConfig {
         ebool matched = _books[cycleId].confirm(
             entryId, msg.sender, FHE.fromExternal(iOwe, inputProof), FHE.fromExternal(theyOwe, inputProof)
         );
+        _clearReady(cycleId, entryId);
         emit PairAnswered(cycleId, entryId, msg.sender, matched);
     }
 
@@ -204,8 +237,12 @@ contract ScrittaClearing is ZamaBscConfig {
         if (phase != Phase.Open && phase != Phase.Netting) revert WrongPhase(cycleId, phase);
         _books[cycleId].resolveMatches(entryIds, results, proof);
         for (uint256 i; i < entryIds.length; ++i) {
-            if (results[i]) emit PairConfirmed(cycleId, entryIds[i]);
-            else _recordRefusal(cycleId, entryIds[i], RefusalReason.AmountMismatch);
+            if (results[i]) {
+                emit PairConfirmed(cycleId, entryIds[i]);
+            } else {
+                _clearReady(cycleId, entryIds[i]);
+                _recordRefusal(cycleId, entryIds[i], RefusalReason.AmountMismatch);
+            }
         }
     }
 
@@ -213,6 +250,7 @@ contract ScrittaClearing is ZamaBscConfig {
     function rejectPair(uint256 cycleId, uint256 entryId) external {
         _openForSubmissions(cycleId);
         bool byProposer = _books[cycleId].reject(entryId, msg.sender);
+        _clearReady(cycleId, entryId);
         if (byProposer) {
             // Taking back your own entry is not a refused claim, so it stays out of the counter.
             emit PairRefused(cycleId, entryId, RefusalReason.WithdrawnByProposer);
@@ -223,10 +261,24 @@ contract ScrittaClearing is ZamaBscConfig {
 
     // ------------------------------------------------------------------ netting
 
-    /// @notice The operator closes submissions. After the submit deadline anyone can.
+    /// @notice Says that the caller has nothing left to file or confirm.
+    /// @dev Any later change to one of the caller's entries clears the signal, so a company never
+    /// agrees to close on books that changed after it looked.
+    function signalReady(uint256 cycleId) external {
+        Cycle storage cycle = _openForSubmissions(cycleId);
+        _books[cycleId].indexOf(msg.sender);
+        if (cycle.ready[msg.sender]) revert AlreadyReady(cycleId, msg.sender);
+        cycle.ready[msg.sender] = true;
+        ++cycle.readyCount;
+        emit ParticipantReady(cycleId, msg.sender);
+    }
+
+    /// @notice Closes submissions. Anyone may call once the submit deadline has passed, or earlier
+    /// when every invited company is ready. The operator has no shortcut, so it cannot censor an
+    /// entry by closing before a company had its full window.
     function closeSubmissions(uint256 cycleId) external {
         Cycle storage cycle = _inPhase(cycleId, Phase.Open);
-        if (msg.sender != cycle.operator && block.timestamp <= cycle.submitDeadline) {
+        if (block.timestamp <= cycle.submitDeadline && cycle.readyCount != cycle.invitedCount) {
             revert TooEarly(cycleId, uint256(cycle.submitDeadline) + 1);
         }
         uint256 joined = _books[cycleId].participants.length;
@@ -343,11 +395,14 @@ contract ScrittaClearing is ZamaBscConfig {
         }
         if (cycle.paidCount == count) {
             cycle.phase = Phase.Settled;
+            cycle.receiptBlock = uint48(block.number);
             ++settledCycles;
-            // Only the three totals become public. Per-party values stay private.
-            FHE.makePubliclyDecryptable(book.gross);
-            FHE.makePubliclyDecryptable(book.cancelled);
-            FHE.makePubliclyDecryptable(book.net);
+            // At most the three totals become public. Per-party values stay private.
+            if (cycle.revealTotals) {
+                FHE.makePubliclyDecryptable(book.gross);
+                FHE.makePubliclyDecryptable(book.cancelled);
+                FHE.makePubliclyDecryptable(book.net);
+            }
             emit CycleSettled(cycleId, book.gross, book.cancelled, book.net);
         }
     }
@@ -357,6 +412,7 @@ contract ScrittaClearing is ZamaBscConfig {
         external
     {
         Cycle storage cycle = _inPhase(cycleId, Phase.Settled);
+        if (!cycle.revealTotals) revert TotalsSealed(cycleId);
         if (cycle.totalsVerified) revert ReceiptAlreadyVerified(cycleId);
         ScrittaNetting.Book storage book = _books[cycleId];
         bytes32[] memory handles = new bytes32[](3);
@@ -371,6 +427,21 @@ contract ScrittaClearing is ZamaBscConfig {
         cycle.cancelledTotal = cancelled;
         cycle.netTotal = net;
         emit ReceiptVerified(cycleId);
+    }
+
+    // ------------------------------------------------------------------ scoped auditor view
+
+    /// @notice Lets one auditor decrypt the caller's own net position in one cycle, read only.
+    /// @dev Covers the caller's net payable and net receivable and nothing else: no pair entry, no
+    /// gross sum, no other company. Zama's access list has no removal, so a grant is permanent.
+    function grantAuditorView(uint256 cycleId, address auditor) external {
+        if (auditor == address(0)) revert InvalidAuditor();
+        ScrittaNetting.Book storage book = _books[cycleId];
+        if (!book.netted) revert WrongPhase(cycleId, _cycles[cycleId].phase);
+        uint256 i = book.indexOf(msg.sender);
+        FHE.allow(book.netPayables[i], auditor);
+        FHE.allow(book.netReceivables[i], auditor);
+        emit AuditorViewGranted(cycleId, msg.sender, auditor);
     }
 
     // ------------------------------------------------------------------ exit
@@ -404,6 +475,9 @@ contract ScrittaClearing is ZamaBscConfig {
         uint40 exitTime;
         uint48 openedBlock;
         uint48 receiptBlock;
+        bool revealTotals;
+        uint8 invitedCount;
+        uint8 readyCount;
         address[] participants;
         uint256 entryCount;
         uint256 confirmedCount;
@@ -417,29 +491,30 @@ contract ScrittaClearing is ZamaBscConfig {
         uint64 netTotal;
     }
 
-    function getCycle(uint256 cycleId) external view returns (CycleView memory) {
+    function getCycle(uint256 cycleId) external view returns (CycleView memory view_) {
         Cycle storage cycle = _cycles[cycleId];
         ScrittaNetting.Book storage book = _books[cycleId];
-        return CycleView({
-            operator: cycle.operator,
-            phase: cycle.phase,
-            submitDeadline: cycle.submitDeadline,
-            fundDeadline: cycle.fundDeadline,
-            exitTime: cycle.exitTime,
-            openedBlock: cycle.openedBlock,
-            receiptBlock: cycle.receiptBlock,
-            participants: book.participants,
-            entryCount: book.entries.length,
-            confirmedCount: book.confirmedCount,
-            funded: cycle.funded,
-            gross: book.gross,
-            cancelled: book.cancelled,
-            net: book.net,
-            totalsVerified: cycle.totalsVerified,
-            grossTotal: cycle.grossTotal,
-            cancelledTotal: cycle.cancelledTotal,
-            netTotal: cycle.netTotal
-        });
+        view_.operator = cycle.operator;
+        view_.phase = cycle.phase;
+        view_.submitDeadline = cycle.submitDeadline;
+        view_.fundDeadline = cycle.fundDeadline;
+        view_.exitTime = cycle.exitTime;
+        view_.openedBlock = cycle.openedBlock;
+        view_.receiptBlock = cycle.receiptBlock;
+        view_.revealTotals = cycle.revealTotals;
+        view_.invitedCount = cycle.invitedCount;
+        view_.readyCount = cycle.readyCount;
+        view_.participants = book.participants;
+        view_.entryCount = book.entries.length;
+        view_.confirmedCount = book.confirmedCount;
+        view_.funded = cycle.funded;
+        view_.gross = book.gross;
+        view_.cancelled = book.cancelled;
+        view_.net = book.net;
+        view_.totalsVerified = cycle.totalsVerified;
+        view_.grossTotal = cycle.grossTotal;
+        view_.cancelledTotal = cycle.cancelledTotal;
+        view_.netTotal = cycle.netTotal;
     }
 
     struct EntryView {
@@ -475,7 +550,8 @@ contract ScrittaClearing is ZamaBscConfig {
         bool paid;
     }
 
-    /// @notice Encrypted handles of one participant. Only that participant can decrypt them.
+    /// @notice Encrypted handles of one participant. Only that participant can decrypt them, plus an
+    /// auditor it chose, for the two net values.
     function getPosition(uint256 cycleId, address account) external view returns (PositionView memory) {
         ScrittaNetting.Book storage book = _books[cycleId];
         uint256 i = book.indexOf(account);
@@ -494,7 +570,25 @@ contract ScrittaClearing is ZamaBscConfig {
         return _cycles[cycleId].invited[account];
     }
 
+    function isReady(uint256 cycleId, address account) external view returns (bool) {
+        return _cycles[cycleId].ready[account];
+    }
+
     // ------------------------------------------------------------------ private
+
+    /// @dev Both sides of a changed entry have to look again before the books can close early.
+    function _clearReady(uint256 cycleId, uint256 entryId) private {
+        Cycle storage cycle = _cycles[cycleId];
+        ScrittaNetting.Book storage book = _books[cycleId];
+        ScrittaNetting.Entry storage entry = book.entries[entryId];
+        address[2] memory sides = [book.participants[entry.low], book.participants[entry.high]];
+        for (uint256 i; i < 2; ++i) {
+            if (cycle.ready[sides[i]]) {
+                cycle.ready[sides[i]] = false;
+                --cycle.readyCount;
+            }
+        }
+    }
 
     function _send(address to, euint64 amount) private returns (euint64) {
         FHE.allowTransient(amount, address(token));

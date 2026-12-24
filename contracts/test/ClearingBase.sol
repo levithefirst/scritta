@@ -29,6 +29,10 @@ abstract contract ClearingBase is TestFhevm {
     }
 
     function _open(uint256 count) internal returns (uint256 id) {
+        return _open(count, true);
+    }
+
+    function _open(uint256 count, bool revealTotals) internal returns (uint256 id) {
         delete party;
         delete partyKey;
         for (uint256 i; i < count; ++i) {
@@ -37,7 +41,7 @@ abstract contract ClearingBase is TestFhevm {
             partyKey.push(key);
         }
         vm.prank(operator);
-        id = clearing.openCycle(party, 1 days, 1 days, 1 days);
+        id = clearing.openCycle(party, 1 days, 1 days, 1 days, revealTotals);
         for (uint256 i; i < count; ++i) {
             vm.prank(party[i]);
             clearing.join(id);
@@ -95,7 +99,11 @@ abstract contract ClearingBase is TestFhevm {
     }
 
     function _close(uint256 id) internal {
-        vm.prank(operator);
+        for (uint256 i; i < party.length; ++i) {
+            if (clearing.isReady(id, party[i])) continue;
+            vm.prank(party[i]);
+            clearing.signalReady(id);
+        }
         clearing.closeSubmissions(id);
     }
 
@@ -110,6 +118,15 @@ abstract contract ClearingBase is TestFhevm {
         (externalEuint64 v, bytes memory proof) = encryptUint64(amount, address(clearing), party[who]);
         vm.prank(party[who]);
         clearing.deposit(id, v, proof);
+    }
+
+    function _settleScenario(uint256 id) internal {
+        _scenario(id);
+        _close(id);
+        _net(id, 100);
+        for (uint256 i; i < 4; ++i) _deposit(id, i, _netPayable(id, i));
+        assertTrue(_requestAndFinalize(id));
+        clearing.settle(id, 0, 4);
     }
 
     function _requestAndFinalize(uint256 id) internal returns (bool funded) {
@@ -131,6 +148,22 @@ abstract contract ClearingBase is TestFhevm {
     function _balance(uint256 who) internal returns (uint64) {
         euint64 handle = token.confidentialBalanceOf(party[who]);
         return euint64.unwrap(handle) == 0 ? 0 : plaintextOf(handle);
+    }
+
+    function decryptAs(euint64 handle, uint256 key) external returns (uint64) {
+        return decrypt(handle, address(clearing), key);
+    }
+
+    function openPublicly(euint64 handle) external returns (uint64) {
+        return decryptPublic(handle);
+    }
+
+    function _canDecrypt(euint64 handle, uint256 key) internal returns (bool ok) {
+        (ok,) = address(this).call(abi.encodeCall(this.decryptAs, (handle, key)));
+    }
+
+    function _isPublic(euint64 handle) internal returns (bool ok) {
+        (ok,) = address(this).call(abi.encodeCall(this.openPublicly, (handle)));
     }
 
     function _phase(uint256 id) internal view returns (uint8) {

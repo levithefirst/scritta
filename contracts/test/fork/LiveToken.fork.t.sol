@@ -53,12 +53,32 @@ contract LiveTokenForkTest is ClearingBase {
     }
 
     function test_fork_fullCycleWithRealToken() public {
+        _fullCycle(true);
+    }
+
+    function test_fork_sealedTotalsWithRealToken() public {
+        _fullCycle(false);
+    }
+
+    /// Ready signals close the books, and the auditor of A reads A's net and not C's.
+    function _fullCycle(bool revealTotals) internal {
         vm.skip(!forked);
         disableHCULimits(); // the whole test is one transaction, the live script measures real ones
-        uint256 id = _open(4);
+        address[] memory three = new address[](3);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.InvalidParticipantCount.selector, 3));
+        clearing.openCycle(three, 1, 1, 1);
+        uint256 id = _open(4, revealTotals);
         _scenario(id);
+        uint256 deadline = clearing.getCycle(id).submitDeadline;
+        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.TooEarly.selector, id, deadline + 1));
+        vm.prank(operator);
+        clearing.closeSubmissions(id);
         _close(id);
         _net(id, 100);
+        vm.prank(party[0]);
+        clearing.grantAuditorView(id, outsider);
+        assertEq(decrypt(clearing.getPosition(id, party[0]).netPayable, address(clearing), outsiderKey), 5_000 * USDC);
+        assertFalse(_canDecrypt(clearing.getPosition(id, party[2]).netReceivable, outsiderKey));
         _fund(id, 0, 5_000 * USDC);
         _fund(id, 1, 10_000 * USDC);
         _fund(id, 2, 0);
@@ -70,5 +90,6 @@ contract LiveTokenForkTest is ClearingBase {
         assertEq(_balance(2), 35_000 * USDC);
         assertEq(_balance(3), 20_000 * USDC);
         assertEq(_phase(id), uint8(ScrittaClearing.Phase.Settled));
+        assertEq(_isPublic(clearing.getCycle(id).gross), revealTotals);
     }
 }

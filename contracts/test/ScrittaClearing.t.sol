@@ -392,22 +392,6 @@ contract PermissionsTest is ClearingBase {
         _net(id, 100);
     }
 
-    function decryptAs(euint64 handle, uint256 key) external returns (uint64) {
-        return decrypt(handle, address(clearing), key);
-    }
-
-    function openPublicly(euint64 handle) external returns (uint64) {
-        return decryptPublic(handle);
-    }
-
-    function _canDecrypt(euint64 handle, uint256 key) internal returns (bool ok) {
-        (ok,) = address(this).call(abi.encodeCall(this.decryptAs, (handle, key)));
-    }
-
-    function _isPublic(euint64 handle) internal returns (bool ok) {
-        (ok,) = address(this).call(abi.encodeCall(this.openPublicly, (handle)));
-    }
-
     function test_onlyTheTwoSidesReadAnEntry() public {
         for (uint256 entry; entry < 6; ++entry) {
             ScrittaClearing.EntryView memory e = clearing.getEntry(id, entry);
@@ -479,7 +463,7 @@ contract NPartyTest is ClearingBase {
     /// forge-config: default.fuzz.runs = 6
     function testFuzz_matchesPlaintextNetting(uint256 seed) public {
         disableHCULimits(); // a whole test runs as one transaction
-        uint256 n = 3 + seed % 4;
+        uint256 n = 4 + seed % 3;
         uint256 id = _open(n);
         uint256[] memory pays = new uint256[](n);
         uint256[] memory gets = new uint256[](n);
@@ -512,11 +496,234 @@ contract NPartyTest is ClearingBase {
     }
 
     function test_participantLimits() public {
-        address[] memory two = new address[](2);
-        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.InvalidParticipantCount.selector, 2));
-        clearing.openCycle(two, 1, 1, 1);
+        address[] memory three = new address[](3);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.InvalidParticipantCount.selector, 3));
+        clearing.openCycle(three, 1, 1, 1);
         address[] memory many = new address[](21);
         vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.InvalidParticipantCount.selector, 21));
         clearing.openCycle(many, 1, 1, 1);
+    }
+}
+
+/// Submissions end at the deadline, or earlier only when every invited company agrees.
+contract EarlyCloseTest is ClearingBase {
+    uint256 internal id;
+
+    function setUp() public override {
+        super.setUp();
+        id = _open(4);
+    }
+
+    function _ready(uint256 who) internal {
+        vm.prank(party[who]);
+        clearing.signalReady(id);
+    }
+
+    function _closeIsTooEarly(address caller) internal {
+        uint256 deadline = clearing.getCycle(id).submitDeadline;
+        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.TooEarly.selector, id, deadline + 1));
+        vm.prank(caller);
+        clearing.closeSubmissions(id);
+    }
+
+    function test_operatorCannotCloseEarly() public {
+        _closeIsTooEarly(operator);
+        for (uint256 i; i < 3; ++i) _ready(i);
+        _closeIsTooEarly(operator); // one company is still not ready
+        vm.warp(clearing.getCycle(id).submitDeadline);
+        _closeIsTooEarly(operator);
+        vm.warp(block.timestamp + 1);
+        vm.prank(outsider);
+        clearing.closeSubmissions(id);
+        assertEq(_phase(id), uint8(ScrittaClearing.Phase.Netting));
+    }
+
+    function test_anyoneCanCloseWhenAllAreReady() public {
+        for (uint256 i; i < 4; ++i) _ready(i);
+        vm.prank(outsider);
+        clearing.closeSubmissions(id);
+        assertEq(_phase(id), uint8(ScrittaClearing.Phase.Netting));
+    }
+
+    /// Four ready companies cannot shut out a fifth that was invited and has not joined yet.
+    function test_invitedCompanyThatHasNotJoinedBlocksEarlyClose() public {
+        address[] memory invited = new address[](5);
+        for (uint256 i; i < 4; ++i) invited[i] = party[i];
+        invited[4] = outsider;
+        vm.prank(operator);
+        id = clearing.openCycle(invited, 1 days, 1 days, 1 days);
+        for (uint256 i; i < 4; ++i) {
+            vm.prank(party[i]);
+            clearing.join(id);
+            _ready(i);
+        }
+        _closeIsTooEarly(operator);
+    }
+
+    function test_everyChangeToAnEntryClearsBothSignals() public {
+        _ready(0);
+        _ready(1);
+        _ready(2);
+        uint256 entry = _submit(id, 0, 1, 10, 0);
+        _expectReady(false, false);
+        assertTrue(clearing.isReady(id, party[2]), "a company outside the pair keeps its signal");
+        _ready(0);
+        _ready(1);
+        _confirm(id, entry, 1, 0, 11);
+        _expectReady(false, false);
+        _ready(0);
+        _ready(1);
+        assertFalse(_resolve(id, entry));
+        _expectReady(false, false);
+        entry = _submit(id, 0, 1, 10, 0);
+        _ready(0);
+        _ready(1);
+        vm.prank(party[1]);
+        clearing.rejectPair(id, entry);
+        _expectReady(false, false);
+        assertEq(clearing.getCycle(id).readyCount, 1);
+    }
+
+    function _expectReady(bool a, bool b) internal view {
+        assertEq(clearing.isReady(id, party[0]), a);
+        assertEq(clearing.isReady(id, party[1]), b);
+    }
+
+    function test_agreedMatchKeepsTheSignals() public {
+        uint256 entry = _submit(id, 0, 1, 10, 0);
+        _confirm(id, entry, 1, 0, 10);
+        _ready(0);
+        _ready(1);
+        assertTrue(_resolve(id, entry));
+        _expectReady(true, true);
+    }
+
+    function test_readySignalRules() public {
+        _ready(0);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.AlreadyReady.selector, id, party[0]));
+        _ready(0);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.NotParticipant.selector, outsider));
+        vm.prank(outsider);
+        clearing.signalReady(id);
+    }
+}
+
+contract SealedTotalsTest is ClearingBase {
+    function _receipt(uint256 id) internal returns (bytes memory proof) {
+        ScrittaClearing.CycleView memory c = clearing.getCycle(id);
+        bytes32[] memory handles = new bytes32[](3);
+        handles[0] = euint64.unwrap(c.gross);
+        handles[1] = euint64.unwrap(c.cancelled);
+        handles[2] = euint64.unwrap(c.net);
+        (, proof) = decryptPublicWithSignatures(handles);
+    }
+
+    function test_defaultIsPublicTotals() public {
+        _open(4);
+        vm.prank(operator);
+        uint256 id = clearing.openCycle(party, 1, 1, 1);
+        assertTrue(clearing.getCycle(id).revealTotals);
+    }
+
+    /// The cycle settles as usual and nobody can open the totals, not even the companies.
+    function test_sealedTotalsStayEncryptedForEveryone() public {
+        uint256 id = _open(4, false);
+        _settleScenario(id);
+        ScrittaClearing.CycleView memory c = clearing.getCycle(id);
+        assertEq(uint8(c.phase), uint8(ScrittaClearing.Phase.Settled));
+        assertEq(_balance(2), 15_000 * USDC);
+        assertEq(clearing.settledCycles(), 1);
+        assertEq(c.receiptBlock, block.number);
+        euint64[3] memory totals = [c.gross, c.cancelled, c.net];
+        for (uint256 k; k < 3; ++k) {
+            assertFalse(_isPublic(totals[k]));
+            assertFalse(_canDecrypt(totals[k], outsiderKey));
+            for (uint256 i; i < 4; ++i) assertFalse(_canDecrypt(totals[k], partyKey[i]));
+        }
+        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.TotalsSealed.selector, id));
+        clearing.verifyReceipt(id, 120_000 * USDC, 105_000 * USDC, 15_000 * USDC, "");
+    }
+
+    function test_publicTotalsOpenAfterSettlement() public {
+        uint256 id = _open(4, true);
+        _settleScenario(id);
+        clearing.verifyReceipt(id, 120_000 * USDC, 105_000 * USDC, 15_000 * USDC, _receipt(id));
+        assertTrue(clearing.getCycle(id).totalsVerified);
+    }
+}
+
+contract AuditorViewTest is ClearingBase {
+    uint256 internal id;
+    address internal auditor;
+    uint256 internal auditorKey;
+
+    function setUp() public override {
+        super.setUp();
+        (auditor, auditorKey) = makeAddrAndKey("auditor");
+        id = _open(4);
+        _scenario(id);
+        _close(id);
+    }
+
+    function _grant(uint256 who) internal {
+        vm.prank(party[who]);
+        clearing.grantAuditorView(id, auditor);
+    }
+
+    /// The auditor of A reads A's net and nothing else in the whole cycle.
+    function test_auditorReadsOnlyTheGrantersNet() public {
+        _net(id, 100);
+        assertFalse(_canDecrypt(clearing.getPosition(id, party[0]).netPayable, auditorKey));
+        vm.expectEmit(address(clearing));
+        emit ScrittaClearing.AuditorViewGranted(id, party[0], auditor);
+        _grant(0);
+        for (uint256 i; i < 4; ++i) {
+            ScrittaClearing.PositionView memory p = clearing.getPosition(id, party[i]);
+            assertEq(_canDecrypt(p.netPayable, auditorKey), i == 0);
+            assertEq(_canDecrypt(p.netReceivable, auditorKey), i == 0);
+            assertFalse(_canDecrypt(p.payables, auditorKey), "gross sums stay private");
+            assertFalse(_canDecrypt(p.receivables, auditorKey), "gross sums stay private");
+            assertFalse(_isPublic(p.netPayable));
+        }
+        assertEq(decrypt(clearing.getPosition(id, party[0]).netPayable, address(clearing), auditorKey), 5_000 * USDC);
+        for (uint256 entry; entry < 6; ++entry) {
+            ScrittaClearing.EntryView memory e = clearing.getEntry(id, entry);
+            assertFalse(_canDecrypt(e.lowOwes, auditorKey), "pair entries stay private");
+            assertFalse(_canDecrypt(e.highOwes, auditorKey), "pair entries stay private");
+        }
+        ScrittaClearing.CycleView memory c = clearing.getCycle(id);
+        assertFalse(_canDecrypt(c.gross, auditorKey));
+        assertFalse(_canDecrypt(c.net, auditorKey));
+    }
+
+    function test_auditorViewNeedsAFinishedNetting() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(ScrittaClearing.WrongPhase.selector, id, ScrittaClearing.Phase.Netting)
+        );
+        _grant(0);
+        _net(id, 100);
+        _grant(0);
+    }
+
+    function test_onlyParticipantsGrantAndOnlyForThemselves() public {
+        _net(id, 100);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.NotParticipant.selector, outsider));
+        vm.prank(outsider);
+        clearing.grantAuditorView(id, auditor);
+        vm.expectRevert(ScrittaClearing.InvalidAuditor.selector);
+        vm.prank(party[0]);
+        clearing.grantAuditorView(id, address(0));
+    }
+
+    function test_auditorCannotAct() public {
+        _net(id, 100);
+        _grant(0);
+        vm.warp(clearing.getCycle(id).exitTime);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.NothingToWithdraw.selector, id, auditor));
+        vm.prank(auditor);
+        clearing.withdrawDeposit(id);
+        vm.expectRevert(abi.encodeWithSelector(ScrittaNetting.NotParticipant.selector, auditor));
+        vm.prank(auditor);
+        clearing.grantAuditorView(id, outsider);
     }
 }

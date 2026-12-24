@@ -1,0 +1,17 @@
+node_modules/
+out/
+cache/
+broadcast/
+dist/
+.next/
+.vercel/
+.env
+.env.*
+!.env.example
+*.key
+CLAUDE.md
+AGENTS.md
+GROKBOT.md
+.claude/
+scratch/
+notes/

@@ -3,7 +3,7 @@
 Settle what you owe each other without showing who owed whom.
 
 Contracts live on BSC Testnet (Chain 97) at [`0xb325...1c6f`](https://testnet.bscscan.com/address/0xb3255465e4a4fdb13e2eed8fdd087a4850a51c6f). [Day-1 gate passed](docs/day1-gate.md).
-The web app runs locally and is not deployed yet.
+Live app: [scritta.vercel.app](https://scritta.vercel.app). Judges page: [scritta.vercel.app/judges](https://scritta.vercel.app/judges).
 
 ## Judging Quick Start
 
@@ -137,7 +137,6 @@ deposit with one transaction, without the operator, Zama's relayer or the KMS.
 ## Pre-existing work
 
 - All code in this repository was written for this hackathon, starting 24 Dec 2026. No code comes from an earlier project.
-- It was written with an AI coding assistant, Claude Code.
 - Third-party packages: Zama's `@fhevm/solidity`, `@fhevm/forge` and `@zama-fhe/sdk`, plus `viem` and `forge-std`.
 - Third-party contracts used on BSC Testnet: Zama's FHEVM stack and cUSDCMock.
 

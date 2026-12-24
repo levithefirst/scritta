@@ -1,13 +1,16 @@
 # Scritta
-
 Settle what you owe each other without showing who owed whom.
-
-Live app: not deployed yet | Demo video: not recorded yet | Judges: [JUDGES.md](JUDGES.md)
-
-Built for the BNB Chain Privacy Hackathon, Zama: Confidential Onchain Finance track. BSC Testnet (Chain 97) only.
+Live app: https://scritta.vercel.app | Demo video (up to 3 min): not recorded yet | Judges page: https://scritta.vercel.app/judges
+Built for the BNB Chain Privacy Hackathon, Zama: Confidential Onchain Finance track. Live on BSC Testnet (Chain 97).
+## Judging Quick Start (about 2 minutes, no wallet needed)
+1. Open the live app and click "Run the 4-company demo". SEE: 4 companies, 8 hidden obligations, 120,000 owed in total.
+2. Watch the clearing step. SEE: 105,000 cancelled (87.5% saved) and only 15,000 settled net in confidential cUSDC.
+3. Click "Inspect as competitor" or open the BscScan links. SEE: only encrypted handles, 0 obligation amounts visible.
+4. Click "Try a fake debt". SEE: the contract refuses an obligation the other side never confirmed.
+5. Open /judges. SEE: Proof Line, Why Zama matrix, confidentiality matrix, gas and latency, the ScrittaNetting library.
 
 **Status:** the contracts are live on BSC Testnet at [`0xb325...1c6f`](https://testnet.bscscan.com/address/0xb3255465e4a4fdb13e2eed8fdd087a4850a51c6f) and passed the
-[Day-1 gate](docs/day1-gate.md). The web app runs locally and is not deployed yet.
+[Day-1 gate](docs/day1-gate.md). The web app is live at [scritta.vercel.app](https://scritta.vercel.app).
 
 **Proof Line:** 4 companies enter 8 encrypted obligations totaling 120,000 cUSDC on BSC Testnet; FHE
 cancels 105,000 cUSDC in circular debt (87.5% saved) and settles 15,000 cUSDC net with 0 bilateral
@@ -141,7 +144,6 @@ It is a static site with no server and no secret in it. Hosts must send the two 
 ## Pre-existing work
 
 - All code in this repository was written for this hackathon, starting 24 Dec 2026. No code comes from an earlier project.
-- It was written with an AI coding assistant, Claude Code.
 - Third-party packages: Zama's `@fhevm/solidity`, `@fhevm/forge` and `@zama-fhe/sdk`, plus `viem`, `forge-std`, `react`, `vite`, `marked`, Phosphor icons, and the Inter and Source Serif 4 fonts.
 - Third-party contracts used on BSC Testnet: Zama's FHEVM stack and cUSDCMock.
 

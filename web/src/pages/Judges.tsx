@@ -13,7 +13,8 @@ export function Judges() {
     page.querySelectorAll("a").forEach((link) => {
       const href = link.getAttribute("href") ?? "";
       if (href.startsWith("/") || href.startsWith("#")) return;
-      if (!/^https?:/.test(href)) link.href = REPO + href;
+      if (href.startsWith("docs/screenshots/")) link.href = href.slice("docs".length);
+      else if (!/^https?:/.test(href)) link.href = REPO + href;
       link.target = "_blank";
       link.rel = "noreferrer";
     });

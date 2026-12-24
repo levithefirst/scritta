@@ -1,6 +1,6 @@
 import { CircleNotch, Moon, Sun } from "@phosphor-icons/react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { External } from "./components/ui";
+import { External, Mark } from "./components/ui";
 import { addressUrl, CLEARING } from "./lib/chain";
 import { preloadEncryption, useKeyState } from "./lib/preload";
 import { Home, RunRecord } from "./pages/Home";
@@ -46,7 +46,7 @@ export function App() {
     <>
       <a href="#main" className="skip">Skip to content</a>
       <header className="site-header">
-        <a href="/" className="wordmark" aria-label="Scritta, home">Scritta</a>
+        <a href="/" className="wordmark" aria-label="Scritta, home"><Mark height={30} />Scritta</a>
         <nav aria-label="Main">
           <a href="/app" aria-current={path === "/app" ? "page" : undefined}>Workspace</a>
           <a href="/judges" aria-current={path === "/judges" ? "page" : undefined}>Judges</a>

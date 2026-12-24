@@ -1,8 +1,8 @@
 import { ArrowRight, Check, LockSimple, Prohibit } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loop, type Stage, type View } from "../components/Loop";
-import { AsyncNote, External, Origin, Tx, useAsync } from "../components/ui";
-import { addressUrl, CLEARING, read, short, usdc } from "../lib/chain";
+import { AsyncNote, Mark, External, Origin, Tx, useAsync } from "../components/ui";
+import { read, short, usdc } from "../lib/chain";
 import { FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
 import { fhe } from "../lib/preload";
 
@@ -49,7 +49,7 @@ function Receipt({ live }: { live?: LiveDemo }) {
   if (!cycle) return null;
   const share = new URL("https://x.com/intent/tweet");
   share.searchParams.set("text", `4 companies owed each other ${usdc(cycle.grossTotal)} cUSDC in a loop.\n\nScritta cancelled ${usdc(cycle.cancelledTotal)} of it on encrypted books and settled ${usdc(cycle.netTotal)}. Nobody outside saw who owed whom.\n\nBuilt with @zama on @BNBCHAIN testnet. #ZamaDeveloperProgram`);
-  share.searchParams.set("url", addressUrl(CLEARING));
+  share.searchParams.set("url", `${location.origin}/`);
   const check = () => verify.run("Asking Zama's network to decrypt the three totals again. This can take up to 160 seconds.", async () => {
     const { decryptPublic } = await fhe();
     const { values } = await decryptPublic([cycle.gross, cycle.cancelled, cycle.net]);
@@ -60,7 +60,7 @@ function Receipt({ live }: { live?: LiveDemo }) {
   return (
     <section className="receipt" aria-labelledby="receipt-title">
       <div className="receipt-head">
-        <h3 id="receipt-title">Clearing receipt</h3>
+        <div className="receipt-title"><Mark height={34} /><h3 id="receipt-title">Clearing receipt</h3></div>
         <Origin kind="Live" />
       </div>
       <dl>

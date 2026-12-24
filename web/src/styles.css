@@ -38,6 +38,11 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 .site-header nav { display: flex; gap: 0.25rem; margin-right: auto; }
 .site-header nav a { color: var(--text); text-decoration: none; padding: 0.65rem 0.75rem; }
 .site-header nav a:hover, .site-header nav a[aria-current] { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
+.wordmark { display: inline-flex; align-items: center; gap: 0.45rem; }
+.mark { display: inline-flex; flex: none; }
+.mark img { display: block; object-fit: contain; }
+:root[data-theme="dark"] .only-light, :root[data-theme="light"] .only-dark { display: none; }
+.receipt-title { display: flex; align-items: center; gap: 0.6rem; }
 .network { font-size: 0.875rem; color: var(--highlight-text); white-space: nowrap; }
 .icon-button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--text); border-radius: var(--radius); cursor: pointer; }
 .icon-button:hover { background: var(--panel); }
@@ -157,12 +162,11 @@ tr:last-child td { border-bottom: 0; }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
-  .site-header { gap: 0.35rem; min-height: 64px; }
-  .site-header nav { gap: 0; }
-  .site-header nav a { padding-inline: 0.45rem; font-size: 0.9375rem; }
+  .site-header { flex-wrap: wrap; gap: 0 0.5rem; min-height: 64px; }
+  .site-header nav { order: 1; width: 100%; margin-inline: -0.75rem; }
+  .wordmark { margin-right: auto; }
   .network { font-size: 0.8125rem; line-height: 1.25; text-align: right; }
   .network span { display: block; }
-  .wordmark { font-size: 1.45rem; }
   .hero { padding-top: 0.75rem; gap: 1.75rem; }
   .hero .button { flex: 1 1 auto; }
   .stage { padding: 0.6rem; }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { getAddress, isAddress, parseEther, parseEventLogs, type Address } from "viem";
-import { AsyncNote, Origin, Tx, useAsync } from "../components/ui";
+import { AsyncNote, Mark, Origin, Tx, useAsync } from "../components/ui";
 import { addPractice, callClearing, connectWallet, getTestMoney, loadPractice, sendGas, type Account } from "../lib/accounts";
 import { abi, CLEARING, CUSDC, ENTRY_STATUS, parseUsdc, PHASES, publicClient, read, short, tokenAbi, usdc, ZERO, type Cycle, type Entry, type Position } from "../lib/chain";
 import { fhe, useKeyState } from "../lib/preload";
@@ -380,7 +380,7 @@ export function Workspace() {
 
               {cycle.totalsVerified && (
                 <section className="receipt" aria-labelledby="receipt-title">
-                  <div className="receipt-head"><h2 id="receipt-title">Clearing receipt</h2><Origin kind="Live" /></div>
+                  <div className="receipt-head"><div className="receipt-title"><Mark height={34} /><h2 id="receipt-title">Clearing receipt</h2></div><Origin kind="Live" /></div>
                   <dl>
                     <div><dt>Owed in total</dt><dd>{usdc(cycle.grossTotal)}</dd></div>
                     <div><dt>Cancelled</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>

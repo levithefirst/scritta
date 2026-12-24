@@ -6,7 +6,9 @@
     <title>Scritta</title>
     <meta name="description" content="Settle what you owe each other without showing who owed whom. Confidential multilateral clearing on BSC Testnet with Zama FHE." />
     <meta name="color-scheme" content="dark light" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/brand/favicon-dark.png" type="image/png" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/brand/favicon-light.png" type="image/png" media="(prefers-color-scheme: light)" />
+    <link rel="apple-touch-icon" href="/brand/touch-dark.png" />
     <script>
       document.documentElement.dataset.theme =
         localStorage.getItem("scritta-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");

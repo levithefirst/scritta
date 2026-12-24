@@ -3,6 +3,17 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { short, txUrl } from "../lib/chain";
 import { explainContractError } from "../lib/errors";
 
+/** The Scritta mark. CSS shows the version drawn for the current theme. */
+export function Mark({ height }: { height: number }) {
+  const size = { height, width: Math.round(height * 1.3) };
+  return (
+    <span className="mark" aria-hidden>
+      <img src="/brand/mark-dark.png" alt="" className="only-dark" style={size} />
+      <img src="/brand/mark-light.png" alt="" className="only-light" style={size} />
+    </span>
+  );
+}
+
 export function External({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noreferrer" className="external">

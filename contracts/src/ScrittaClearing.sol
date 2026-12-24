@@ -1,0 +1,505 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.27;
+
+import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
+import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {IERC7984Minimal} from "./interfaces/IERC7984Minimal.sol";
+import {ScrittaNetting} from "./ScrittaNetting.sol";
+
+/// @title ScrittaClearing
+/// @notice Confidential clearing cycles settled in an ERC-7984 token (cUSDC on BSC Testnet).
+///
+/// Lifecycle: open, join, submit and confirm obligations, close, net, fund, settle, receipt.
+///
+/// Funding rule: settlement is all or nothing. One encrypted bit says whether every net debtor
+/// deposited enough. If it is false the whole cycle is refused and everyone takes back their own
+/// deposit. The bit does not say who was short or by how much.
+///
+/// There is no owner and no upgrade path. Every step after opening can be run by someone other
+/// than the cycle operator once its deadline has passed.
+contract ScrittaClearing is ZamaBscConfig {
+    using ScrittaNetting for ScrittaNetting.Book;
+
+    enum Phase {
+        None,
+        Open, // joining, submitting and confirming
+        Netting, // submissions closed, encrypted netting in progress
+        Funding, // nets are known to their owners, debtors top up
+        FundingCheck, // the "everyone is funded" bit waits for its KMS proof
+        Settling, // funded, payouts in progress
+        Settled,
+        Refused, // underfunded, deposits can be withdrawn
+        Expired // timed out, deposits can be withdrawn
+    }
+
+    enum RefusalReason {
+        NeverConfirmed,
+        AmountMismatch,
+        RejectedByCounterparty,
+        WithdrawnByProposer
+    }
+
+    struct Cycle {
+        address operator;
+        Phase phase;
+        uint40 submitDeadline;
+        uint40 fundDeadline;
+        uint40 exitTime;
+        uint8 paidCount;
+        bool totalsVerified;
+        ebool funded;
+        uint64 grossTotal; // set only by a KMS proof after settlement
+        uint64 cancelledTotal;
+        uint64 netTotal;
+        mapping(address => bool) invited;
+        mapping(address => euint64) deposits;
+        mapping(address => bool) paid;
+    }
+
+    uint256 public constant MIN_PARTICIPANTS = 3;
+    uint256 public constant MAX_PARTICIPANTS = ScrittaNetting.MAX_PARTICIPANTS;
+    uint40 public constant MAX_WINDOW = 30 days;
+
+    IERC7984Minimal public immutable token;
+    uint256 public cycleCount;
+    /// @notice Public run record.
+    uint256 public settledCycles;
+    uint256 public refusedObligations;
+
+    mapping(uint256 => Cycle) private _cycles;
+    mapping(uint256 => ScrittaNetting.Book) private _books;
+
+    // Events carry ids, addresses and encrypted handles. They never carry an amount.
+    event CycleOpened(uint256 indexed cycleId, address indexed operator, address[] invited);
+    event ParticipantJoined(uint256 indexed cycleId, address indexed participant);
+    event ObligationProposed(
+        uint256 indexed cycleId,
+        uint256 indexed obligationId,
+        address indexed proposer,
+        address debtor,
+        address creditor,
+        euint64 amount
+    );
+    event ObligationAnswered(
+        uint256 indexed cycleId, uint256 indexed obligationId, address indexed confirmer, ebool matched
+    );
+    event ObligationConfirmed(uint256 indexed cycleId, uint256 indexed obligationId);
+    event ObligationRefused(uint256 indexed cycleId, uint256 indexed obligationId, RefusalReason reason);
+    event SubmissionsClosed(uint256 indexed cycleId);
+    event NettingAdvanced(uint256 indexed cycleId, uint256 entriesDone, uint256 participantsDone);
+    event NettingCompleted(uint256 indexed cycleId, euint64 gross, euint64 cancelled, euint64 net);
+    event Deposited(uint256 indexed cycleId, address indexed participant, euint64 amount);
+    event FundingCheckRequested(uint256 indexed cycleId, ebool funded);
+    event CycleFunded(uint256 indexed cycleId);
+    event CycleRefused(uint256 indexed cycleId);
+    event ParticipantSettled(uint256 indexed cycleId, address indexed participant, euint64 amount);
+    event CycleSettled(uint256 indexed cycleId, euint64 gross, euint64 cancelled, euint64 net);
+    event ReceiptVerified(uint256 indexed cycleId);
+    event CycleExpired(uint256 indexed cycleId);
+    event DepositWithdrawn(uint256 indexed cycleId, address indexed participant, euint64 amount);
+
+    error WrongPhase(uint256 cycleId, Phase current);
+    error TestnetOnly(uint256 chainId);
+    error InvalidWindow();
+    error InvalidParticipantCount(uint256 count);
+    error DuplicateInvite(address account);
+    error NotInvited(uint256 cycleId, address account);
+    error DeadlinePassed(uint256 cycleId);
+    error TooEarly(uint256 cycleId, uint256 availableAt);
+    error DepositMissing(uint256 cycleId, address account);
+    error NothingToWithdraw(uint256 cycleId, address account);
+    error ReceiptAlreadyVerified(uint256 cycleId);
+    error InvalidDecryptionProof();
+
+    /// @dev Testnet only by construction: BSC Testnet (97) or a local test chain (31337).
+    constructor(IERC7984Minimal token_) {
+        if (block.chainid != 97 && block.chainid != 31337) revert TestnetOnly(block.chainid);
+        token = token_;
+    }
+
+    // ------------------------------------------------------------------ open and join
+
+    /// @param submitWindow seconds for joining, submitting and confirming
+    /// @param fundWindow seconds after that for netting and funding
+    /// @param exitDelay seconds after that until any participant can take its deposit back
+    function openCycle(address[] calldata invited, uint40 submitWindow, uint40 fundWindow, uint40 exitDelay)
+        external
+        returns (uint256 cycleId)
+    {
+        if (invited.length < MIN_PARTICIPANTS || invited.length > MAX_PARTICIPANTS) {
+            revert InvalidParticipantCount(invited.length);
+        }
+        if (
+            submitWindow == 0 || fundWindow == 0 || exitDelay == 0 || submitWindow > MAX_WINDOW
+                || fundWindow > MAX_WINDOW || exitDelay > MAX_WINDOW
+        ) revert InvalidWindow();
+
+        cycleId = ++cycleCount;
+        Cycle storage cycle = _cycles[cycleId];
+        cycle.operator = msg.sender;
+        cycle.phase = Phase.Open;
+        uint40 submitDeadline = uint40(block.timestamp) + submitWindow;
+        cycle.submitDeadline = submitDeadline;
+        cycle.fundDeadline = submitDeadline + fundWindow;
+        cycle.exitTime = submitDeadline + fundWindow + exitDelay;
+        for (uint256 i; i < invited.length; ++i) {
+            if (cycle.invited[invited[i]]) revert DuplicateInvite(invited[i]);
+            cycle.invited[invited[i]] = true;
+        }
+        emit CycleOpened(cycleId, msg.sender, invited);
+    }
+
+    function join(uint256 cycleId) external {
+        Cycle storage cycle = _openForSubmissions(cycleId);
+        if (!cycle.invited[msg.sender]) revert NotInvited(cycleId, msg.sender);
+        _books[cycleId].addParticipant(msg.sender);
+        emit ParticipantJoined(cycleId, msg.sender);
+    }
+
+    // ------------------------------------------------------------------ dual-sign obligations
+
+    /// @notice The debtor or the creditor records an encrypted obligation.
+    function submitObligation(
+        uint256 cycleId,
+        address debtor,
+        address creditor,
+        externalEuint64 encryptedAmount,
+        bytes calldata inputProof
+    ) external returns (uint256 obligationId) {
+        _openForSubmissions(cycleId);
+        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
+        obligationId = _books[cycleId].propose(msg.sender, debtor, creditor, amount);
+        emit ObligationProposed(cycleId, obligationId, msg.sender, debtor, creditor, amount);
+    }
+
+    /// @notice The other side submits its own encrypted amount. Amounts must be equal to count.
+    function confirmObligation(
+        uint256 cycleId,
+        uint256 obligationId,
+        externalEuint64 encryptedAmount,
+        bytes calldata inputProof
+    ) external {
+        _openForSubmissions(cycleId);
+        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
+        ebool matched = _books[cycleId].confirm(obligationId, msg.sender, amount);
+        emit ObligationAnswered(cycleId, obligationId, msg.sender, matched);
+    }
+
+    /// @notice Opens one or more match bits with a KMS proof. Anyone may call.
+    function resolveMatches(
+        uint256 cycleId,
+        uint256[] calldata obligationIds,
+        bool[] calldata results,
+        bytes calldata proof
+    ) external {
+        Phase phase = _cycles[cycleId].phase;
+        if (phase != Phase.Open && phase != Phase.Netting) revert WrongPhase(cycleId, phase);
+        _books[cycleId].resolveMatches(obligationIds, results, proof);
+        for (uint256 i; i < obligationIds.length; ++i) {
+            if (results[i]) emit ObligationConfirmed(cycleId, obligationIds[i]);
+            else _recordRefusal(cycleId, obligationIds[i], RefusalReason.AmountMismatch);
+        }
+    }
+
+    /// @notice Either side ends an obligation that is not confirmed yet.
+    function rejectObligation(uint256 cycleId, uint256 obligationId) external {
+        _openForSubmissions(cycleId);
+        bool byProposer = _books[cycleId].reject(obligationId, msg.sender);
+        if (byProposer) {
+            // Taking back your own entry is not a refused claim, so it stays out of the counter.
+            emit ObligationRefused(cycleId, obligationId, RefusalReason.WithdrawnByProposer);
+        } else {
+            _recordRefusal(cycleId, obligationId, RefusalReason.RejectedByCounterparty);
+        }
+    }
+
+    // ------------------------------------------------------------------ netting
+
+    /// @notice The operator closes submissions. After the submit deadline anyone can.
+    function closeSubmissions(uint256 cycleId) external {
+        Cycle storage cycle = _inPhase(cycleId, Phase.Open);
+        if (msg.sender != cycle.operator && block.timestamp <= cycle.submitDeadline) {
+            revert TooEarly(cycleId, uint256(cycle.submitDeadline) + 1);
+        }
+        uint256 joined = _books[cycleId].participants.length;
+        if (joined < MIN_PARTICIPANTS) revert InvalidParticipantCount(joined);
+        _books[cycleId].close();
+        cycle.phase = Phase.Netting;
+        emit SubmissionsClosed(cycleId);
+    }
+
+    /// @notice Runs a batch of encrypted netting. Anyone may call until it completes.
+    function computeNetting(uint256 cycleId, uint256 maxSteps) external {
+        Cycle storage cycle = _inPhase(cycleId, Phase.Netting);
+        ScrittaNetting.Book storage book = _books[cycleId];
+        (uint256[] memory refused, uint256 refusedCount) = book.step(maxSteps);
+        for (uint256 i; i < refusedCount; ++i) {
+            _recordRefusal(cycleId, refused[i], RefusalReason.NeverConfirmed);
+        }
+        emit NettingAdvanced(cycleId, book.entryCursor, book.partyCursor);
+        if (book.netted) {
+            cycle.phase = Phase.Funding;
+            emit NettingCompleted(cycleId, book.gross, book.cancelled, book.net);
+        }
+    }
+
+    // ------------------------------------------------------------------ funding and settlement
+
+    /// @notice Moves an encrypted amount of the token into the caller's clearing deposit.
+    /// @dev Needs token.setOperator(this, until) first. A participant that owes nothing can deposit
+    /// an encrypted zero, so that depositing does not single out the net debtors.
+    function deposit(uint256 cycleId, externalEuint64 encryptedAmount, bytes calldata inputProof) external {
+        Cycle storage cycle = _cycles[cycleId];
+        Phase phase = cycle.phase;
+        if (phase != Phase.Open && phase != Phase.Netting && phase != Phase.Funding) revert WrongPhase(cycleId, phase);
+        _books[cycleId].indexOf(msg.sender);
+
+        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
+        FHE.allowTransient(amount, address(token));
+        // The token moves zero when the holder cannot cover the amount, so credit what moved.
+        euint64 moved = token.confidentialTransferFrom(msg.sender, address(this), amount);
+        euint64 balance = FHE.add(cycle.deposits[msg.sender], moved);
+        FHE.allowThis(balance);
+        FHE.allow(balance, msg.sender);
+        cycle.deposits[msg.sender] = balance;
+        emit Deposited(cycleId, msg.sender, moved);
+    }
+
+    /// @notice Computes the encrypted "every net debtor is funded" bit.
+    /// @dev The operator can call it early once every participant has deposited (zero counts), so an
+    /// operator cannot refuse a cycle by rushing it. After the fund deadline anyone can call.
+    function requestSettlement(uint256 cycleId) external {
+        Cycle storage cycle = _inPhase(cycleId, Phase.Funding);
+        bool early = block.timestamp <= cycle.fundDeadline;
+        if (early && msg.sender != cycle.operator) revert TooEarly(cycleId, uint256(cycle.fundDeadline) + 1);
+        ScrittaNetting.Book storage book = _books[cycleId];
+        uint256 count = book.participants.length;
+        // A pairwise tree keeps the dependency chain short enough for 20 participants.
+        ebool[] memory bits = new ebool[](count);
+        for (uint256 i; i < count; ++i) {
+            address account = book.participants[i];
+            euint64 balance = cycle.deposits[account];
+            if (euint64.unwrap(balance) == 0) {
+                if (early) revert DepositMissing(cycleId, account);
+                balance = FHE.asEuint64(0);
+            }
+            bits[i] = FHE.le(book.netPayables[i], balance);
+        }
+        while (count > 1) {
+            uint256 next;
+            for (uint256 i; i < count; i += 2) {
+                bits[next++] = i + 1 < count ? FHE.and(bits[i], bits[i + 1]) : bits[i];
+            }
+            count = next;
+        }
+        ebool funded = bits[0];
+        FHE.allowThis(funded);
+        FHE.makePubliclyDecryptable(funded);
+        cycle.funded = funded;
+        cycle.phase = Phase.FundingCheck;
+        emit FundingCheckRequested(cycleId, funded);
+    }
+
+    /// @notice Opens the funding bit with a KMS proof. Anyone may call.
+    function finalizeFunding(uint256 cycleId, bool funded, bytes calldata proof) external {
+        Cycle storage cycle = _inPhase(cycleId, Phase.FundingCheck);
+        bytes32[] memory handles = new bytes32[](1);
+        handles[0] = ebool.unwrap(cycle.funded);
+        FHE.checkSignatures(handles, abi.encode(funded), proof);
+        if (funded) {
+            cycle.phase = Phase.Settling;
+            emit CycleFunded(cycleId);
+        } else {
+            cycle.phase = Phase.Refused;
+            emit CycleRefused(cycleId);
+        }
+    }
+
+    /// @notice Pays participants [from, to). Anyone may call, in any order and any batch size.
+    /// @dev Every participant gets one encrypted transfer of deposit - net payable + net receivable,
+    /// so the transfer list does not show who was a net debtor and who was a net creditor.
+    function settle(uint256 cycleId, uint256 from, uint256 to) external {
+        Cycle storage cycle = _inPhase(cycleId, Phase.Settling);
+        ScrittaNetting.Book storage book = _books[cycleId];
+        uint256 count = book.participants.length;
+        if (to > count) to = count;
+        for (uint256 i = from; i < to; ++i) {
+            address account = book.participants[i];
+            if (cycle.paid[account]) continue;
+            cycle.paid[account] = true;
+            ++cycle.paidCount;
+            euint64 remaining = FHE.sub(cycle.deposits[account], book.netPayables[i]);
+            euint64 payout = FHE.add(remaining, book.netReceivables[i]);
+            cycle.deposits[account] = euint64.wrap(0);
+            emit ParticipantSettled(cycleId, account, _send(account, payout));
+        }
+        if (cycle.paidCount == count) {
+            cycle.phase = Phase.Settled;
+            ++settledCycles;
+            // Only the three totals become public. Per-party values stay private.
+            FHE.makePubliclyDecryptable(book.gross);
+            FHE.makePubliclyDecryptable(book.cancelled);
+            FHE.makePubliclyDecryptable(book.net);
+            emit CycleSettled(cycleId, book.gross, book.cancelled, book.net);
+        }
+    }
+
+    /// @notice Stores the three totals on-chain after checking the KMS proof. Anyone may call.
+    function verifyReceipt(uint256 cycleId, uint64 gross, uint64 cancelled, uint64 net, bytes calldata proof)
+        external
+    {
+        Cycle storage cycle = _inPhase(cycleId, Phase.Settled);
+        if (cycle.totalsVerified) revert ReceiptAlreadyVerified(cycleId);
+        ScrittaNetting.Book storage book = _books[cycleId];
+        bytes32[] memory handles = new bytes32[](3);
+        handles[0] = euint64.unwrap(book.gross);
+        handles[1] = euint64.unwrap(book.cancelled);
+        handles[2] = euint64.unwrap(book.net);
+        // The view check is used because checkSignatures would put the totals in an event.
+        if (!FHE.isPublicDecryptionResultValid(handles, abi.encode(gross, cancelled, net), proof)) {
+            revert InvalidDecryptionProof();
+        }
+        cycle.totalsVerified = true;
+        cycle.grossTotal = gross;
+        cycle.cancelledTotal = cancelled;
+        cycle.netTotal = net;
+        emit ReceiptVerified(cycleId);
+    }
+
+    // ------------------------------------------------------------------ exit
+
+    /// @notice Takes back the caller's own deposit from a refused cycle, or from any cycle that did
+    /// not reach settlement by its exit time. Needs no operator, relayer or KMS.
+    function withdrawDeposit(uint256 cycleId) external {
+        Cycle storage cycle = _cycles[cycleId];
+        Phase phase = cycle.phase;
+        if (phase != Phase.Refused && phase != Phase.Expired) {
+            if (phase == Phase.None || phase == Phase.Settling || phase == Phase.Settled) {
+                revert WrongPhase(cycleId, phase);
+            }
+            if (block.timestamp < cycle.exitTime) revert TooEarly(cycleId, cycle.exitTime);
+            cycle.phase = Phase.Expired;
+            emit CycleExpired(cycleId);
+        }
+        euint64 balance = cycle.deposits[msg.sender];
+        if (euint64.unwrap(balance) == 0) revert NothingToWithdraw(cycleId, msg.sender);
+        cycle.deposits[msg.sender] = euint64.wrap(0);
+        emit DepositWithdrawn(cycleId, msg.sender, _send(msg.sender, balance));
+    }
+
+    // ------------------------------------------------------------------ views
+
+    struct CycleView {
+        address operator;
+        Phase phase;
+        uint40 submitDeadline;
+        uint40 fundDeadline;
+        uint40 exitTime;
+        address[] participants;
+        uint256 obligationCount;
+        uint256 confirmedCount;
+        ebool funded;
+        euint64 gross;
+        euint64 cancelled;
+        euint64 net;
+        bool totalsVerified;
+        uint64 grossTotal;
+        uint64 cancelledTotal;
+        uint64 netTotal;
+    }
+
+    function getCycle(uint256 cycleId) external view returns (CycleView memory) {
+        Cycle storage cycle = _cycles[cycleId];
+        ScrittaNetting.Book storage book = _books[cycleId];
+        return CycleView({
+            operator: cycle.operator,
+            phase: cycle.phase,
+            submitDeadline: cycle.submitDeadline,
+            fundDeadline: cycle.fundDeadline,
+            exitTime: cycle.exitTime,
+            participants: book.participants,
+            obligationCount: book.entries.length,
+            confirmedCount: book.confirmedCount,
+            funded: cycle.funded,
+            gross: book.gross,
+            cancelled: book.cancelled,
+            net: book.net,
+            totalsVerified: cycle.totalsVerified,
+            grossTotal: cycle.grossTotal,
+            cancelledTotal: cycle.cancelledTotal,
+            netTotal: cycle.netTotal
+        });
+    }
+
+    struct ObligationView {
+        address debtor;
+        address creditor;
+        address proposer;
+        ScrittaNetting.EntryStatus status;
+        euint64 amount;
+        ebool matched;
+    }
+
+    function getObligation(uint256 cycleId, uint256 obligationId) external view returns (ObligationView memory) {
+        ScrittaNetting.Book storage book = _books[cycleId];
+        ScrittaNetting.Entry memory entry = book.entryAt(obligationId);
+        return ObligationView({
+            debtor: book.participants[entry.debtor],
+            creditor: book.participants[entry.creditor],
+            proposer: book.participants[entry.proposer],
+            status: entry.status,
+            amount: entry.amount,
+            matched: entry.matched
+        });
+    }
+
+    struct PositionView {
+        euint64 payables;
+        euint64 receivables;
+        euint64 netPayable;
+        euint64 netReceivable;
+        euint64 deposited;
+        bool paid;
+    }
+
+    /// @notice Encrypted handles of one participant. Only that participant can decrypt them.
+    function getPosition(uint256 cycleId, address account) external view returns (PositionView memory) {
+        ScrittaNetting.Book storage book = _books[cycleId];
+        uint256 i = book.indexOf(account);
+        Cycle storage cycle = _cycles[cycleId];
+        return PositionView({
+            payables: book.payables[i],
+            receivables: book.receivables[i],
+            netPayable: book.netPayables[i],
+            netReceivable: book.netReceivables[i],
+            deposited: cycle.deposits[account],
+            paid: cycle.paid[account]
+        });
+    }
+
+    function isInvited(uint256 cycleId, address account) external view returns (bool) {
+        return _cycles[cycleId].invited[account];
+    }
+
+    // ------------------------------------------------------------------ private
+
+    function _send(address to, euint64 amount) private returns (euint64) {
+        FHE.allowTransient(amount, address(token));
+        return token.confidentialTransfer(to, amount);
+    }
+
+    function _recordRefusal(uint256 cycleId, uint256 obligationId, RefusalReason reason) private {
+        ++refusedObligations;
+        emit ObligationRefused(cycleId, obligationId, reason);
+    }
+
+    function _inPhase(uint256 cycleId, Phase expected) private view returns (Cycle storage cycle) {
+        cycle = _cycles[cycleId];
+        if (cycle.phase != expected) revert WrongPhase(cycleId, cycle.phase);
+    }
+
+    function _openForSubmissions(uint256 cycleId) private view returns (Cycle storage cycle) {
+        cycle = _inPhase(cycleId, Phase.Open);
+        if (block.timestamp > cycle.submitDeadline) revert DeadlinePassed(cycleId);
+    }
+}

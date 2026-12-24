@@ -6,8 +6,13 @@ Live app: not deployed yet | Demo video: not recorded yet | Judges: [JUDGES.md](
 
 Built for the BNB Chain Privacy Hackathon, Zama: Confidential Onchain Finance track. BSC Testnet (Chain 97) only.
 
-**Status:** contracts, tests and the live scripts are done. The live gate waits for a funded testnet
-key, see [docs/day1-gate.md](docs/day1-gate.md). No live number is claimed until that run is recorded.
+**Status:** the contracts are live on BSC Testnet at [`0xb325...1c6f`](https://testnet.bscscan.com/address/0xb3255465e4a4fdb13e2eed8fdd087a4850a51c6f) and passed the
+[Day-1 gate](docs/day1-gate.md). The web app is next.
+
+**Proof Line:** 4 companies enter 8 encrypted obligations totaling 120,000 cUSDC on BSC Testnet; FHE
+cancels 105,000 cUSDC in circular debt (87.5% saved) and settles 15,000 cUSDC net with 0 bilateral
+amounts leaked on BscScan. [Netting](https://testnet.bscscan.com/tx/0xaf8bbe7d4995248d87cec6c56d08bda31ce126aa5cfaa0dc43ada5e628953b7e), [settlement](https://testnet.bscscan.com/tx/0x1268ca5967f1753d837ceba772ea3011ba3996ffe5026ae514f933b29463c9a3),
+[receipt](https://testnet.bscscan.com/tx/0xea4fe398fe874650295171269779e2c0b6b419a24d62b0f852bf6569c272aa5b), [refused fake debt](https://testnet.bscscan.com/tx/0xd284410b2d36818ed6e649334d56fc454a526c708868159de9d709e5576e4d2d).
 
 ## What it does
 
@@ -67,10 +72,10 @@ Two limits to know about:
 
 ```sh
 pnpm run setup
-pnpm verify-cycle <id>
+pnpm verify-cycle 1
 ```
 
-Needs no wallet. It reads BSC Testnet, checks that no private handle is publicly decryptable, matches
+Cycle 1 is the recorded live run. Needs no wallet. It reads BSC Testnet, checks that no private handle is publicly decryptable, matches
 the `PublicDecryptionVerified` events against the stored totals, asks Zama's relayer to decrypt the
 totals again, and has the on-chain KMSVerifier check the fresh signatures. It prints `VERIFY OK`, or
 prints `VERIFY FAILED` and exits with code 1 if any check fails.

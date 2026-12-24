@@ -1,0 +1,434 @@
+{
+  "chainId": 97,
+  "startedAt": "2026-12-24T08:52:36.246Z",
+  "transactions": [
+    {
+      "label": "deploy ScrittaClearing",
+      "hash": "0x29d0ed607c2df6069a33dcb67d55320d8702044abd2f97d42a9d36ad5d49a1a9",
+      "status": "success",
+      "gasUsed": 3973435,
+      "seconds": 2.23
+    },
+    {
+      "label": "gas for B",
+      "hash": "0x7d9be82fb275864f77dda1343a2eda79bc304b674f3fa02fa7fab7e21e8206f0",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.66
+    },
+    {
+      "label": "gas for C",
+      "hash": "0xa3ea60c7b6766adcc003d30e228940c3c5c62002b43bb818602bb2ae85c1ef38",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.67
+    },
+    {
+      "label": "gas for A",
+      "hash": "0x9c6e7c264a8e95d5ab1cd4417957711ddc3e3f8bef350de340623d82b0010d60",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.91
+    },
+    {
+      "label": "gas for D",
+      "hash": "0x10e6204807e7634c26987c0c2e09f1065db76452b8160a3f8c879eaf167aa3ab",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.62
+    },
+    {
+      "label": "D mints test USDC",
+      "hash": "0x2d31d7c055854df234c7893cc3d1e4ecc956889a2abf5d68ef09fee5d55cf25c",
+      "status": "success",
+      "gasUsed": 52587,
+      "seconds": 1.99
+    },
+    {
+      "label": "C mints test USDC",
+      "hash": "0xfddb9706b403d5b71d338778c002e6b3674e3e3f534a8d4b0f0221bc579e99eb",
+      "status": "success",
+      "gasUsed": 52587,
+      "seconds": 1.99
+    },
+    {
+      "label": "B mints test USDC",
+      "hash": "0xe76a46170a63866d4ac665227e1b93973361e578be6a9a6a7da82b1fd110ab52",
+      "status": "success",
+      "gasUsed": 52587,
+      "seconds": 1.99
+    },
+    {
+      "label": "A mints test USDC",
+      "hash": "0x78523ad0329dcd9ba8dcbdf307d7ff65807edab83a2bf20f542e56d94454a5cb",
+      "status": "success",
+      "gasUsed": 52587,
+      "seconds": 1.99
+    },
+    {
+      "label": "B approves the wrapper",
+      "hash": "0x344dfcc3cba8de2fe4aedbe305560af437f39f98cff91e558c051587be24dddd",
+      "status": "success",
+      "gasUsed": 46904,
+      "seconds": 1.11
+    },
+    {
+      "label": "C approves the wrapper",
+      "hash": "0xc192420d1f1650f410405e075001143aa6c5eb2360ae9547cf0a28979dd69dd0",
+      "status": "success",
+      "gasUsed": 46904,
+      "seconds": 1.11
+    },
+    {
+      "label": "A approves the wrapper",
+      "hash": "0x4f323d9d67a2a0a3fb3ed265c92a314eec0641e247a4cbe03b31ee449b643173",
+      "status": "success",
+      "gasUsed": 46904,
+      "seconds": 1.1
+    },
+    {
+      "label": "D approves the wrapper",
+      "hash": "0xb745151ea3a2212d7e952e6d5d8366e343ffeb36028b1b98d497e42d8c8f3513",
+      "status": "success",
+      "gasUsed": 46904,
+      "seconds": 1.88
+    },
+    {
+      "label": "B wraps to cUSDC",
+      "hash": "0x42d61efc5751edb95ca3354731379c1472f893f81f69e7c971d81941d53b10ec",
+      "status": "success",
+      "gasUsed": 374969,
+      "seconds": 1.55
+    },
+    {
+      "label": "C wraps to cUSDC",
+      "hash": "0x6ec94ad486da4c2213b247e49f0cacc89fb2353d9724e107426edccec13e4b53",
+      "status": "success",
+      "gasUsed": 374973,
+      "seconds": 1.55
+    },
+    {
+      "label": "A wraps to cUSDC",
+      "hash": "0xe68e9bc3890bd958bce27411c130e1e88d0fc2c5e74fc66a7dda0f89384cf2e4",
+      "status": "success",
+      "gasUsed": 374969,
+      "seconds": 1.55
+    },
+    {
+      "label": "D wraps to cUSDC",
+      "hash": "0x04a9b373d006f9e71c46ee7d6cd75124ce4f2ff9f5ccab6645ca7430e5ce5d0f",
+      "status": "success",
+      "gasUsed": 374973,
+      "seconds": 1.56
+    },
+    {
+      "label": "A sets clearing as token operator",
+      "hash": "0x926adc9d9868bc42b192179aab01bd0096abfcf737fde6e52860376fac545e77",
+      "status": "success",
+      "gasUsed": 51210,
+      "seconds": 1.56
+    },
+    {
+      "label": "C sets clearing as token operator",
+      "hash": "0x5573d33e06767259f9ce1a6f108c6c2341ddaf9edce6f7020a9d62e52ed7ca24",
+      "status": "success",
+      "gasUsed": 51210,
+      "seconds": 1.57
+    },
+    {
+      "label": "B sets clearing as token operator",
+      "hash": "0xbe4cd6ab55c92bedd117e34a8b4d26b27b3779edd2b8e92a38f2830bdd9ae473",
+      "status": "success",
+      "gasUsed": 51210,
+      "seconds": 1.57
+    },
+    {
+      "label": "D sets clearing as token operator",
+      "hash": "0xe2544e390da049fdbc4e564f6d41590531a60bd435dd634a2e014c50af132219",
+      "status": "success",
+      "gasUsed": 51210,
+      "seconds": 1.54
+    },
+    {
+      "label": "open cycle",
+      "hash": "0x4fa29651766c4a08ef21a75603307b53265ac9be5afead41a39e20d1f5e159b1",
+      "status": "success",
+      "gasUsed": 187886,
+      "seconds": 1.94
+    },
+    {
+      "label": "C joins",
+      "hash": "0x855ebcd4e3e47a4fccab7184788ede42924e48d28247784b0f437b35ceb7a9c0",
+      "status": "success",
+      "gasUsed": 79693,
+      "seconds": 1.09
+    },
+    {
+      "label": "A joins",
+      "hash": "0xdf33d1e0b32382b50a3b7d209b74d626b90bf4283f74b27c0504ae85887cd364",
+      "status": "success",
+      "gasUsed": 96793,
+      "seconds": 1.09
+    },
+    {
+      "label": "B joins",
+      "hash": "0x6500d657f16489c00a734f7e66b687b65b72f1944aa37a6bc97779dca234cf6c",
+      "status": "success",
+      "gasUsed": 79693,
+      "seconds": 1.89
+    },
+    {
+      "label": "D joins",
+      "hash": "0xfd55f79f5aad15625db434ff2a58efbac2c5e9f8f85dff8d6d64e8d153ed2c9e",
+      "status": "success",
+      "gasUsed": 79693,
+      "seconds": 1.9
+    },
+    {
+      "label": "C files its pair with D",
+      "hash": "0xb3810dbf2c0263ff45268fbed0ecc3c622c4663ae0cbb0a1cbe1a6dbac971bb0",
+      "status": "success",
+      "gasUsed": 586520,
+      "seconds": 1.11
+    },
+    {
+      "label": "A files a fake debt of B",
+      "hash": "0x35cbae575d5fc842a8bc7e1335dac92360c3044ab02cbe2a37addfdf19281670",
+      "status": "success",
+      "gasUsed": 572791,
+      "seconds": 2.17
+    },
+    {
+      "label": "D answers with a different amount",
+      "hash": "0x0955f8101effab4b27563d66b7560c5dad598396ee1fbfcbba55b3928ae80b6e",
+      "status": "success",
+      "gasUsed": 744537,
+      "seconds": 1.57
+    },
+    {
+      "label": "A tries to confirm its own claim",
+      "hash": "0xd284410b2d36818ed6e649334d56fc454a526c708868159de9d709e5576e4d2d",
+      "status": "reverted",
+      "gasUsed": 281758,
+      "seconds": 2.35,
+      "reason": "OnlyCounterpartyCanConfirm(1, 0x1E970128e3d7309A2dE1095aaf2B89F3Aa01a84B)"
+    },
+    {
+      "label": "B rejects the fake debt",
+      "hash": "0x4dd02a78755175a49e68e38fe75a4c57be95d1a59c1bb4163d58e1454309ec7c",
+      "status": "success",
+      "gasUsed": 61267,
+      "seconds": 1.9
+    },
+    {
+      "label": "open the disputed match bit with KMS proof",
+      "hash": "0x4640c84512f446d3f559ef13965e4b98d7c9bc1d8d3a6202e36d849dab51600c",
+      "status": "success",
+      "gasUsed": 382683,
+      "seconds": 1.92
+    },
+    {
+      "label": "A files its pair with B",
+      "hash": "0x44628146a9c2d7570458d032b7a662bc1ded97691e9dcd9f2e41c599801f96ff",
+      "status": "success",
+      "gasUsed": 555679,
+      "seconds": 1.1
+    },
+    {
+      "label": "A files its pair with C",
+      "hash": "0x884b59e7669aefc24bce9d5c0bb24b492f312ef0482fe56a62c3cf568176c1d8",
+      "status": "success",
+      "gasUsed": 555691,
+      "seconds": 1.03
+    },
+    {
+      "label": "B files its pair with C",
+      "hash": "0xe4526f54b7d2f3bb8a259d2d8fdb9d5fde2dd9c2574f50e272e2c984ee78c1ea",
+      "status": "success",
+      "gasUsed": 569404,
+      "seconds": 1.91
+    },
+    {
+      "label": "D files its pair with A",
+      "hash": "0xc0e1781f77bbd402c5fcff98dcbe2330d72b1c8b81923507f135435d61b37718",
+      "status": "success",
+      "gasUsed": 572787,
+      "seconds": 1.67
+    },
+    {
+      "label": "C files its pair with D",
+      "hash": "0xac6dc7db5db9d4f75068884ed446b001a80283546ed3198b88d75fe5403a50fc",
+      "status": "success",
+      "gasUsed": 432920,
+      "seconds": 1.61
+    },
+    {
+      "label": "B files its pair with D",
+      "hash": "0xf9c41459bdc5fab6a848e297e5a8ab6a16fbdf7f24d8f22b78bef4bd779f8970",
+      "status": "success",
+      "gasUsed": 552284,
+      "seconds": 1.66
+    },
+    {
+      "label": "B confirms its pair with A",
+      "hash": "0x302dbb040d5c3022b8bf4af418e7f46633e75a6515987f066bf490634ed6c411",
+      "status": "success",
+      "gasUsed": 741138,
+      "seconds": 4.35
+    },
+    {
+      "label": "C confirms its pair with A",
+      "hash": "0x112edef70d51cb98aed82a1f39da8253b09c6bb31f2c33ac718aafaf145b3cda",
+      "status": "success",
+      "gasUsed": 741198,
+      "seconds": 4.35
+    },
+    {
+      "label": "D confirms its pair with C",
+      "hash": "0xd38b3201cf94fd281d82546a24af715c791998e65c12710d3ba20c38b9e7cc06",
+      "status": "success",
+      "gasUsed": 744537,
+      "seconds": 4.35
+    },
+    {
+      "label": "A confirms its pair with D",
+      "hash": "0x77e79f43de70fcf510f13e8589041942ec748ef229abf2e221d498772fe9a705",
+      "status": "success",
+      "gasUsed": 744428,
+      "seconds": 4.36
+    },
+    {
+      "label": "C confirms its pair with B",
+      "hash": "0x1dc4833f2b05ec208e696b356d813923805743030942ad7b6e0d30ff9e43c54e",
+      "status": "success",
+      "gasUsed": 741045,
+      "seconds": 4.36
+    },
+    {
+      "label": "D confirms its pair with B",
+      "hash": "0x01ed9bf1674e9cb694df385d2fc0ef6c2b6ed45517f7bc76da07f81b563eff9c",
+      "status": "success",
+      "gasUsed": 744545,
+      "seconds": 4.38
+    },
+    {
+      "label": "open 6 match bits with KMS proof",
+      "hash": "0x935d1d92492af04596e2d6ce5bab987b5d95b1ab8d5f2068fcaf0c325c465073",
+      "status": "success",
+      "gasUsed": 457199,
+      "seconds": 2.22
+    },
+    {
+      "label": "close submissions",
+      "hash": "0xe30dbfb4cf6e9300a294f72973d059609a32769beae68a326019d9d1236a0243",
+      "status": "success",
+      "gasUsed": 35592,
+      "seconds": 1.08
+    },
+    {
+      "label": "netting batch of 100",
+      "hash": "0xaf8bbe7d4995248d87cec6c56d08bda31ce126aa5cfaa0dc43ada5e628953b7e",
+      "status": "success",
+      "gasUsed": 2762172,
+      "seconds": 1.15
+    },
+    {
+      "label": "D deposits an encrypted amount",
+      "hash": "0xed3c546089c0934f6a443784e071ef2f96891119157030226ae20011a9b34740",
+      "status": "success",
+      "gasUsed": 697990,
+      "seconds": 3.28
+    },
+    {
+      "label": "A deposits an encrypted amount",
+      "hash": "0xd90b689440dff803c6b9592fb624e9605152cf73b326db90e6c4eeb2b5b1a758",
+      "status": "success",
+      "gasUsed": 698014,
+      "seconds": 3.55
+    },
+    {
+      "label": "B deposits an encrypted amount",
+      "hash": "0xfca08e34a2baacc8a9ed07a34a35060215a95a74f94e2a3e4b239e78c935b71e",
+      "status": "success",
+      "gasUsed": 699119,
+      "seconds": 3.54
+    },
+    {
+      "label": "C deposits an encrypted amount",
+      "hash": "0x90ebc2ced6b566ba9264a7d46ebdb96ba754a66541ebbeab3276d3e4cc6ce2ea",
+      "status": "success",
+      "gasUsed": 695650,
+      "seconds": 3.3
+    },
+    {
+      "label": "compute the funding bit",
+      "hash": "0x4fa0da2d91f0e2721f965e172c9e9be7a7470d98a5cf1d21e0d93ee996087b09",
+      "status": "success",
+      "gasUsed": 316628,
+      "seconds": 2.18
+    },
+    {
+      "label": "open funding bit with KMS proof",
+      "hash": "0x4e0b5583a2289a8ae8459207f9dc7a58f6733921272c58a9a0060f37b31ded6e",
+      "status": "success",
+      "gasUsed": 369622,
+      "seconds": 2.53
+    },
+    {
+      "label": "settle all in cUSDC",
+      "hash": "0x1268ca5967f1753d837ceba772ea3011ba3996ffe5026ae514f933b29463c9a3",
+      "status": "success",
+      "gasUsed": 1714530,
+      "seconds": 2.81
+    },
+    {
+      "label": "verify receipt totals with KMS proof",
+      "hash": "0xea4fe398fe874650295171269779e2c0b6b419a24d62b0f852bf6569c272aa5b",
+      "status": "success",
+      "gasUsed": 400954,
+      "seconds": 1.44
+    }
+  ],
+  "checks": {
+    "a": "6 pair entries (8 obligations) confirmed by both sides, 1 fake debt refused, 1 mismatch refused",
+    "d": "4 of 4 companies decrypted their own net. A decrypting C's net was refused: NotEntitledError: Account 0x1E970128e3d7309A2dE1095aaf2B89F3Aa01a84B is not entitled to decrypt encrypted value 0x96007881d70d9583f73739d99604a43247b682a593ff00000000000000610500 on contract 0xb325546",
+    "c": "C received 15,000 cUSDC, A and B paid 5,000 and 10,000 from their deposits, D moved 0",
+    "b": "gross 120000, cancelled 105000 (87.5% saved), net 15000, in 1 netting transaction(s)",
+    "leakScan": "0 obligation amounts in the calldata and logs of 54 transactions (the receipt transaction publishes the 3 totals on purpose)"
+  },
+  "latency": {
+    "encrypt inputs of A": 24.25,
+    "encrypt inputs of B": 24.25,
+    "encrypt inputs of C": 25.59,
+    "encrypt inputs of D": 25.76,
+    "KMS opens the disputed match bit": 6.78,
+    "KMS opens 6 match bits": 7.27,
+    "C decrypts its own net": 11.26,
+    "B decrypts its own net": 11.65,
+    "A decrypts its own net": 11.74,
+    "D decrypts its own net": 15.64,
+    "B decrypts its pre-settlement balance": 5.35,
+    "C decrypts its pre-settlement balance": 7.17,
+    "D decrypts its pre-settlement balance": 7.38,
+    "A decrypts its pre-settlement balance": 7.51,
+    "KMS opens the funding bit": 4.5,
+    "B decrypts its settled balance": 7.69,
+    "D decrypts its settled balance": 8.36,
+    "C decrypts its settled balance": 9.26,
+    "A decrypts its settled balance": 9.54,
+    "KMS opens the three totals": 2.51
+  },
+  "clearing": "0xb3255465e4a4fdb13e2eed8fdd087a4850a51c6f",
+  "token": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+  "companies": {
+    "A": "0x1E970128e3d7309A2dE1095aaf2B89F3Aa01a84B",
+    "B": "0x98212D592372a28f49654ff984c13aab134204c8",
+    "C": "0xE438eA391849D3e50Bfec2017e835Dc75C9Ae58d",
+    "D": "0xd852d0b1E1Cd78034ec52B4193bE2e1b0f69E056"
+  },
+  "cycleId": 1,
+  "spentNative": "0.0058684701",
+  "totalSeconds": 129.58,
+  "totalGas": 25856563,
+  "gasPriceWei": 100000000
+}

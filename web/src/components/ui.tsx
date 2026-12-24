@@ -1,0 +1,81 @@
+import { ArrowSquareOut, CircleNotch, WarningCircle } from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { short, txUrl } from "../lib/chain";
+import { explainContractError } from "../lib/errors";
+
+export function External({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="external">
+      {children}
+      <ArrowSquareOut size={14} aria-hidden />
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+export const Tx = ({ hash, children }: { hash: string; children?: ReactNode }) => (
+  <External href={txUrl(hash)}>{children ?? <code>{short(hash)}</code>}</External>
+);
+
+/** Says how a result came about. Live: read or computed now. Recorded: a past real transaction. */
+export const Origin = ({ kind }: { kind: "Live" | "Recorded" }) => (
+  <span className={`origin origin-${kind.toLowerCase()}`}>{kind}</span>
+);
+
+export type AsyncState<T> =
+  | { status: "idle" }
+  | { status: "pending"; since: number; note: string }
+  | { status: "done"; value: T }
+  | { status: "failed"; message: string };
+
+/** Runs one job at a time and keeps its pending text, result or error. */
+export function useAsync<T>() {
+  const [state, setState] = useState<AsyncState<T>>({ status: "idle" });
+  const last = useRef<{ note: string; work: (say: (note: string) => void) => Promise<T> } | undefined>(undefined);
+  const run = useCallback(async (note: string, work: (say: (note: string) => void) => Promise<T>) => {
+    last.current = { note, work };
+    const since = Date.now();
+    setState({ status: "pending", since, note });
+    try {
+      const value = await work((next) => setState({ status: "pending", since, note: next }));
+      setState({ status: "done", value });
+      return value;
+    } catch (error) {
+      setState({ status: "failed", message: explainContractError(error).message });
+      return undefined;
+    }
+  }, []);
+  const retry = useCallback(() => last.current && void run(last.current.note, last.current.work), [run]);
+  return { state, run, retry };
+}
+
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="elapsed" aria-hidden>{Math.max(0, Math.round((now - since) / 1000))} s</span>;
+}
+
+/** Pending text with a clock, or the error with a retry button. Renders nothing otherwise. */
+export function AsyncNote({ state, retry }: { state: AsyncState<unknown>; retry: () => void }) {
+  return (
+    <div role="status" className="async-slot">
+      {state.status === "pending" && (
+        <p className="note pending">
+          <CircleNotch size={18} className="spin" aria-hidden />
+          <span>{state.note}</span>
+          <Elapsed since={state.since} />
+        </p>
+      )}
+      {state.status === "failed" && (
+        <div className="note failed">
+          <WarningCircle size={18} aria-hidden />
+          <span>{state.message}</span>
+          <button type="button" className="button small" onClick={retry}>Try again</button>
+        </div>
+      )}
+    </div>
+  );
+}

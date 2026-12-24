@@ -1,0 +1,13 @@
+{
+  "name": "scritta",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "setup": "npm --prefix contracts install",
+    "test": "cd contracts && forge test",
+    "check-stack": "node contracts/script/check-stack.mjs",
+    "live-gate": "node contracts/script/live-gate.mjs",
+    "verify-cycle": "node contracts/script/verify-cycle.mjs"
+  }
+}

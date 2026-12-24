@@ -7,12 +7,14 @@ Live app: not deployed yet | Demo video: not recorded yet | Judges: [JUDGES.md](
 Built for the BNB Chain Privacy Hackathon, Zama: Confidential Onchain Finance track. BSC Testnet (Chain 97) only.
 
 **Status:** the contracts are live on BSC Testnet at [`0xb325...1c6f`](https://testnet.bscscan.com/address/0xb3255465e4a4fdb13e2eed8fdd087a4850a51c6f) and passed the
-[Day-1 gate](docs/day1-gate.md). The web app is next.
+[Day-1 gate](docs/day1-gate.md). The web app runs locally and is not deployed yet.
 
 **Proof Line:** 4 companies enter 8 encrypted obligations totaling 120,000 cUSDC on BSC Testnet; FHE
 cancels 105,000 cUSDC in circular debt (87.5% saved) and settles 15,000 cUSDC net with 0 bilateral
 amounts leaked on BscScan. [Netting](https://testnet.bscscan.com/tx/0xaf8bbe7d4995248d87cec6c56d08bda31ce126aa5cfaa0dc43ada5e628953b7e), [settlement](https://testnet.bscscan.com/tx/0x1268ca5967f1753d837ceba772ea3011ba3996ffe5026ae514f933b29463c9a3),
 [receipt](https://testnet.bscscan.com/tx/0xea4fe398fe874650295171269779e2c0b6b419a24d62b0f852bf6569c272aa5b), [refused fake debt](https://testnet.bscscan.com/tx/0xd284410b2d36818ed6e649334d56fc454a526c708868159de9d709e5576e4d2d).
+
+![The 4-company demo](docs/screenshots/demo.png)
 
 ## What it does
 
@@ -107,6 +109,23 @@ node script/live-gate.mjs --local
 
 Behind an HTTPS proxy, prefix node and pnpm commands with `NODE_USE_ENV_PROXY=1`.
 
+## The web app
+
+```sh
+pnpm run setup:web
+pnpm web                             # builds and serves http://localhost:4173
+```
+
+- `/` runs the demo, the competitor view and the fake debt check without a wallet.
+- `/app` is the workspace for a real cycle: join, file, confirm, net, deposit, settle, or exit. Testing
+  alone, your wallet can create practice companies whose keys stay in your browser.
+- `/judges` renders [JUDGES.md](JUDGES.md).
+
+It is a static site with no server and no secret in it. Hosts must send the two headers in
+`web/public/_headers`, which let the browser encrypt with several threads.
+
+`web/e2e/workspace.cjs` plays a whole live cycle through the page. It needs Playwright and a funded testnet key.
+
 ## Threat model
 
 | Threat | Answer |
@@ -123,7 +142,7 @@ Behind an HTTPS proxy, prefix node and pnpm commands with `NODE_USE_ENV_PROXY=1`
 
 - All code in this repository was written for this hackathon, starting 24 Dec 2026. No code comes from an earlier project.
 - It was written with an AI coding assistant, Claude Code.
-- Third-party packages: Zama's `@fhevm/solidity`, `@fhevm/forge` and `@zama-fhe/sdk`, plus `viem` and `forge-std`.
+- Third-party packages: Zama's `@fhevm/solidity`, `@fhevm/forge` and `@zama-fhe/sdk`, plus `viem`, `forge-std`, `react`, `vite`, `marked`, Phosphor icons, and the Inter and Source Serif 4 fonts.
 - Third-party contracts used on BSC Testnet: Zama's FHEVM stack and cUSDCMock.
 
 ## What we do not claim

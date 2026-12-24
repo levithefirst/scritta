@@ -67,7 +67,7 @@ async function main() {
   }));
 
   // ---- open and join
-  const opened = await send("open cycle", deployer, call("openCycle", [companies.map((c) => c.address), 3600, 3600, 3600]));
+  const opened = await send("open cycle", deployer, call("openCycle", [companies.map((c) => c.address), 21_600, 21_600, 3600]));
   const cycleId = eventArgs(opened, "CycleOpened").cycleId;
   record.cycleId = Number(cycleId);
   await Promise.all(companies.map((c, i) => send(`${NAMES[i]} joins`, c, call("join", [cycleId]))));

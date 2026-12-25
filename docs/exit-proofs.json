@@ -1,0 +1,351 @@
+{
+  "chainId": 97,
+  "clearing": "0xab99de2fd60394d339bb42d9df7c14b9da07a8b4",
+  "startedAt": "2026-12-25T22:29:53.678Z",
+  "transactions": [
+    {
+      "label": "gas for A",
+      "hash": "0x574ce952e81d4a738e3987872ef8a05b75703369730f54424e74c30dd73396d7",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.22
+    },
+    {
+      "label": "gas for B",
+      "hash": "0x781e447e69294950f60c3c65cce9b62a399f050ab05ae2309d0876a87db1392e",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.82
+    },
+    {
+      "label": "gas for C",
+      "hash": "0xe5e5ce092159a2f9a5b1f7b699ec6405be6d7eb34a7e8e791a8379bb5bc70e4c",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.82
+    },
+    {
+      "label": "gas for D",
+      "hash": "0xb1836467bd94a256b672351813975d791ce7854cbcd732f1b18e050e24a12602",
+      "status": "success",
+      "gasUsed": 21000,
+      "seconds": 1.81
+    },
+    {
+      "label": "refused: operator opens the cycle",
+      "hash": "0xa447b1d93aef03944eea65ccd8548ae5ab380dca0e274b4a5cb7a4f63670a448",
+      "status": "success",
+      "gasUsed": 171204,
+      "seconds": 2.03
+    },
+    {
+      "label": "refused: B joins",
+      "hash": "0x13ccada920f9c365cdc9bb298f955181c5f5a69844a858e9557e92e10e10dcd8",
+      "status": "success",
+      "gasUsed": 96838,
+      "seconds": 1.17
+    },
+    {
+      "label": "refused: A joins",
+      "hash": "0x62446de67e4a0c6169c80403db511aebe79f91762a8e3771f861fcc9b8df9f06",
+      "status": "success",
+      "gasUsed": 79738,
+      "seconds": 1.29
+    },
+    {
+      "label": "refused: C joins",
+      "hash": "0xf9e9b93ac29262e29d4091d9cd3114987f44b1bcfad15f431770615e6442311a",
+      "status": "success",
+      "gasUsed": 79738,
+      "seconds": 1.74
+    },
+    {
+      "label": "refused: D joins",
+      "hash": "0xc3396a49b4e979eccf8571e95d8cfaa81ed300ae9e8e77122debd7be6b3f7ec8",
+      "status": "success",
+      "gasUsed": 79738,
+      "seconds": 2.56
+    },
+    {
+      "label": "refused: A files its debt to C",
+      "hash": "0xc72fb4c17301068771af7278f40e1ec21920344682d6ecf176edf136d6c89312",
+      "status": "success",
+      "gasUsed": 593369,
+      "seconds": 1.09
+    },
+    {
+      "label": "refused: B files its debt to C",
+      "hash": "0x0c469f4747fc7e452a2e11555a84d69e74f552746e19752ca8fb085468f330d9",
+      "status": "success",
+      "gasUsed": 576269,
+      "seconds": 1.91
+    },
+    {
+      "label": "refused: C confirms its pair with A",
+      "hash": "0x72285da856c0e2897c745055366e309acc418dbde27766093ebad5296c774177",
+      "status": "success",
+      "gasUsed": 745441,
+      "seconds": 1.93
+    },
+    {
+      "label": "refused: C confirms its pair with B",
+      "hash": "0xce3ea2e8fdf2c0219c8ee53fbffdd1962ddf9d95a55824d76d3527ccedbfc994",
+      "status": "success",
+      "gasUsed": 745469,
+      "seconds": 1.94
+    },
+    {
+      "label": "refused: open the match bits",
+      "hash": "0x24de5c419a2e75e1f7b1b3ba86c071bd8c5899a686cda365c5abed0f1708b49e",
+      "status": "success",
+      "gasUsed": 410890,
+      "seconds": 2.12
+    },
+    {
+      "label": "refused: B signals ready",
+      "hash": "0x09a6f207511b248b5d70ed9a3ae20d8a5feda1ffe2115952f3f56ea9f2ef507c",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.93
+    },
+    {
+      "label": "refused: D signals ready",
+      "hash": "0x8a289db5267f36072416da2d1aa807c5c948f05aa727d488b6fa3feebbe78c58",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.69
+    },
+    {
+      "label": "refused: C signals ready",
+      "hash": "0xc9f0191211bd19755595221df2d7fa412a32009643faf2ac905a634376a9172a",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.72
+    },
+    {
+      "label": "refused: A signals ready",
+      "hash": "0x28156f3caee0cd12d3855fafc257714c10c6eae7c9da99a38d5161608ea3f83d",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.95
+    },
+    {
+      "label": "refused: close submissions",
+      "hash": "0x45302dee9d4ce22fa558b8795910816515b3917c39016ee8ddf7e8455401bf9a",
+      "status": "success",
+      "gasUsed": 37820,
+      "seconds": 1.91
+    },
+    {
+      "label": "refused: netting",
+      "hash": "0xe94f5e3ce7f14445d52e86014f0f404dac5075e5c5583ce9ce32f0b53c73f268",
+      "status": "success",
+      "gasUsed": 1999807,
+      "seconds": 2.05
+    },
+    {
+      "label": "refused: B deposits",
+      "hash": "0x88ccf5d15d53f1720981eadcdb0f7ec4aff9baeb302a35e0b2d35df909638d4a",
+      "status": "success",
+      "gasUsed": 692072,
+      "seconds": 1.94
+    },
+    {
+      "label": "refused: C deposits",
+      "hash": "0xea11893c0443ac12a624e451a5e3fbc2c3600f53f8f74ac63276fd1c8318fa15",
+      "status": "success",
+      "gasUsed": 694458,
+      "seconds": 1.76
+    },
+    {
+      "label": "refused: D deposits",
+      "hash": "0xf5165ffcd95591b07ea114ad7fa92e1461e7f7f459e7b8c8d3bbd1520bfce55a",
+      "status": "success",
+      "gasUsed": 689698,
+      "seconds": 1.73
+    },
+    {
+      "label": "refused: A deposits",
+      "hash": "0x2300bc31fc6121070b550282ca3af305efdf63749976de76c8a36a1679439aec",
+      "status": "success",
+      "gasUsed": 692076,
+      "seconds": 1.95
+    },
+    {
+      "label": "refused: compute the funding bit",
+      "hash": "0xb5f8ee4447ac0e9895e3ddd94e22e26e56a69a36f3616305d27536453c689ea5",
+      "status": "success",
+      "gasUsed": 316595,
+      "seconds": 2.14
+    },
+    {
+      "label": "CycleRefused: the underfunded cycle is refused",
+      "hash": "0x9a41dbcfb27152cec8881520b11929635102692de446d1dade8c12a6a177bee5",
+      "status": "success",
+      "gasUsed": 369702,
+      "seconds": 1.37
+    },
+    {
+      "label": "refund: B takes its deposit back",
+      "hash": "0xa8414dbbe1e3d1a5cf0152a22f1bfc186dd98d3437787c7e657774544a825395",
+      "status": "success",
+      "gasUsed": 391856,
+      "seconds": 1.91
+    },
+    {
+      "label": "refund: A takes its deposit back",
+      "hash": "0xabd4246bc289f3af413a5422978eb26ca903dab1f213bd11028adac04b10eaa1",
+      "status": "success",
+      "gasUsed": 391856,
+      "seconds": 1.11
+    },
+    {
+      "label": "expired: operator opens the cycle",
+      "hash": "0x5e8a32ede5c905e95c9a7990961eb8a9098b1dc93e3230f10c887aa5adbb6e03",
+      "status": "success",
+      "gasUsed": 171180,
+      "seconds": 1.91
+    },
+    {
+      "label": "expired: D joins",
+      "hash": "0x3a138999c1b430372477531fe68708a35e2818df321bfa861636958f26e22d40",
+      "status": "success",
+      "gasUsed": 79738,
+      "seconds": 1.68
+    },
+    {
+      "label": "expired: C joins",
+      "hash": "0xfd31955e61fdeb73ad0d389e5cb09609886c3e3e467a9bd05a2185547448e570",
+      "status": "success",
+      "gasUsed": 96838,
+      "seconds": 1.63
+    },
+    {
+      "label": "expired: A joins",
+      "hash": "0x65edf12aae3b50ea7980c37a5bc68545680209054ffaa19788cdcc6acad8bf51",
+      "status": "success",
+      "gasUsed": 79738,
+      "seconds": 1.91
+    },
+    {
+      "label": "expired: B joins",
+      "hash": "0x89021fb6f1ebfd419a822a6609e8f3a6b694fbc59e8229ab1b0b4dae76b4d442",
+      "status": "success",
+      "gasUsed": 79738,
+      "seconds": 1.92
+    },
+    {
+      "label": "expired: A files its debt to C",
+      "hash": "0x2d60a0f8e3b5033ae569508bb23738d16f7a9955825702744f7c54454fce7436",
+      "status": "success",
+      "gasUsed": 456889,
+      "seconds": 1.89
+    },
+    {
+      "label": "expired: B files its debt to C",
+      "hash": "0xe8231a817c9cd6ef2f9a281a3abfba4b1a0af4695c7fe348f14020c05b59582f",
+      "status": "success",
+      "gasUsed": 473989,
+      "seconds": 1.9
+    },
+    {
+      "label": "expired: C confirms its pair with B",
+      "hash": "0x3e3dac89c93b9441270c71f6ef71b5049137190925aa2440ab821f0bbebd5f95",
+      "status": "success",
+      "gasUsed": 745312,
+      "seconds": 1.11
+    },
+    {
+      "label": "expired: C confirms its pair with A",
+      "hash": "0x8363e133ce02b0b1dc6a70126c7c8c2c2b2b63a05ad1c8109a180c4f57aeacad",
+      "status": "success",
+      "gasUsed": 745316,
+      "seconds": 1.12
+    },
+    {
+      "label": "expired: open the match bits",
+      "hash": "0xc6eb4ad5bb974d07e9048845add2ed37e63d551de5343e63f0a563ad032b39bf",
+      "status": "success",
+      "gasUsed": 410890,
+      "seconds": 2.11
+    },
+    {
+      "label": "expired: A signals ready",
+      "hash": "0xb58ed85926bb8bb066da45b77396fac041151ebd3f0e25e5b5c2f99ae411cb85",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.08
+    },
+    {
+      "label": "expired: B signals ready",
+      "hash": "0x44b4d82fb30b5db6e3aafeef5f540d0f4fd4b032fb83a3566c5eadfb27433b55",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.2
+    },
+    {
+      "label": "expired: C signals ready",
+      "hash": "0x6d533f2976fb16108ecd9025603793dbead867d603ed34354f3bf1274e515a8e",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.67
+    },
+    {
+      "label": "expired: D signals ready",
+      "hash": "0x2ae18f81b65536348ede5bf27ea1037e918427dab7692b7429a1360c981d568c",
+      "status": "success",
+      "gasUsed": 55715,
+      "seconds": 1.66
+    },
+    {
+      "label": "expired: close submissions",
+      "hash": "0xb0b608559d83f0b670d15644f045cf037616725dbc59335042a088d547b49eaa",
+      "status": "success",
+      "gasUsed": 37820,
+      "seconds": 1.07
+    },
+    {
+      "label": "expired: netting",
+      "hash": "0xa80972e822967e4efce1dd62da3cdbb880d3e961aee76281ea2ce7eb9d89408c",
+      "status": "success",
+      "gasUsed": 1999817,
+      "seconds": 1.92
+    },
+    {
+      "label": "expired: B deposits, nobody else does",
+      "hash": "0xb175b3471b010877fcc4b845545307525f5aa7d1f8d4677b5cb39645dc1e740e",
+      "status": "success",
+      "gasUsed": 692076,
+      "seconds": 1.11
+    },
+    {
+      "label": "CycleExpired: B leaves with its deposit, without the operator",
+      "hash": "0xff666f490750e96e72046624076bd479b1ed0e225cc1637cfe5004b15e2e0f14",
+      "status": "success",
+      "gasUsed": 398373,
+      "seconds": 2.14
+    }
+  ],
+  "checks": {
+    "refused": "A deposited 40 of the 100 it owed. The contract refused the cycle without saying who was short, and B got its full 200 back",
+    "expired": "the operator only opened the cycle. After the exit time B took its full 200 back in one transaction"
+  },
+  "latency": {
+    "encrypt inputs of B": 19.03,
+    "encrypt inputs of C": 20.37,
+    "encrypt inputs of D": 20.54,
+    "encrypt inputs of A": 20.89,
+    "refused: KMS opens the match bits": 10.48,
+    "refused: B's balance at the start": 2.88,
+    "refused: B's balance after its deposit": 12.2,
+    "refused: KMS opens the funding bit": 12.01,
+    "refused: B's balance after the refund": 9.22,
+    "expired: B's balance at the start": 0.05,
+    "expired: KMS opens the match bits": 10.34,
+    "expired: B's balance after the exit": 11.38
+  },
+  "refusedCycle": 2,
+  "expiredCycle": 3,
+  "totalSeconds": 613.27,
+  "totalGas": 16852068
+}

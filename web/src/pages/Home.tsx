@@ -78,7 +78,7 @@ function Receipt({ live }: { live?: LiveDemo }) {
   return (
     <section className="receipt" aria-labelledby="receipt-title">
       <div className="receipt-head">
-        <div className="receipt-title"><Mark height={34} /><h3 id="receipt-title">Clearing receipt</h3></div>
+        <div className="receipt-title"><Mark height={34} /><h2 id="receipt-title">Clearing receipt</h2></div>
         <Origin kind="Live" />
       </div>
       <dl>
@@ -179,7 +179,7 @@ export function Home() {
               <li key={step.title}>
                 <span className="step-number" aria-hidden>{i + 1}</span>
                 <div>
-                  <h3>{step.title} <Origin kind="Recorded" /></h3>
+                  <h2>{step.title} <Origin kind="Recorded" /></h2>
                   <p>{step.see}</p>
                   <p className="links">{step.links.map(([label, text]) => <Tx key={label} hash={tx(label)}>{text}</Tx>)}</p>
                 </div>

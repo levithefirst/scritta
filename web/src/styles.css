@@ -22,6 +22,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.15; mar
 h1 { font-size: clamp(2.25rem, 5.2vw, 4.25rem); line-height: 1.04; letter-spacing: -0.025em; }
 h2 { font-size: clamp(1.75rem, 3.2vw, 2.6rem); }
 h3 { font-size: 1.2rem; }
+.run h2 { font-size: 1.2rem; }
 p { margin: 0; max-width: 62ch; text-wrap: pretty; }
 a { color: var(--accent-text); text-underline-offset: 3px; }
 code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }

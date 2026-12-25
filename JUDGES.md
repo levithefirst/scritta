@@ -51,7 +51,7 @@ The five criteria are quoted from
 | **Use case:** Would the application break if the data were public? | Yes. Companies that do not trust each other will not post their books in the open, and without FHE someone has to see all of them to net them | [ScrittaNetting.sol](contracts/src/ScrittaNetting.sol) `step`, `netPosition` | [netting on encrypted books](https://testnet.bscscan.com/tx/0x767a9818776c30480d9f825642315b77645863630ad4ebc8f9ca824705cff246) | [demo](docs/screenshots/demo.png) |
 | **Confidentiality design:** What stays encrypted, and who can decrypt it? | Amounts and direction stay encrypted. Only the two sides read an entry, only a company reads its own net | [Matrix](README.md#confidentiality-matrix), [permission tests](contracts/test/ScrittaClearing.t.sol) `PermissionsTest` | [an entry](https://testnet.bscscan.com/tx/0x9a468080a0ff645463f8edb39041d806d1b8dfebc9e39577593e83ce1a70036c) and [settlement](https://testnet.bscscan.com/tx/0xa3532de35547a387be642cc958b252854e08ecd8c951003686b95893318ae755), handles only | [competitor view](docs/screenshots/competitor.png) |
 | **Functionality:** Does it work end-to-end on BNB Smart Chain testnet? | Yes. The full cycle ran live: 120,000 gross, 105,000 cancelled, 15,000 settled | [live-gate.mjs](contracts/script/live-gate.mjs), [day1-gate.md](docs/day1-gate.md) | [receipt](https://testnet.bscscan.com/tx/0x2d3bed14a2af15c2867f3a3978601b3dd1118fd00c423cbd789cfc4f8e6be8b0), and all 49 transactions in the gate report | [fake debt refused](docs/screenshots/fake-debt.png) |
-| **UX:** Does it make working with encrypted state feel simple? | One-click demo without a wallet, the 4.5 MB encryption key loads in the background, every wait shows a text and a clock, every slow read has a retry button | [Home.tsx](web/src/pages/Home.tsx), [Workspace.tsx](web/src/pages/Workspace.tsx), [preload.ts](web/src/lib/preload.ts), [retry.ts](web/src/lib/retry.ts) | [receipt of a cycle played through the page](#) | [phone](docs/screenshots/start-phone.png), [workspace](docs/screenshots/workspace.png) |
+| **UX:** Does it make working with encrypted state feel simple? | One-click demo without a wallet, the 4.5 MB encryption key loads in the background, every wait shows a text and a clock, every slow read has a retry button | [Home.tsx](web/src/pages/Home.tsx), [Workspace.tsx](web/src/pages/Workspace.tsx), [preload.ts](web/src/lib/preload.ts), [retry.ts](web/src/lib/retry.ts) | [receipt of a cycle played through the page](https://testnet.bscscan.com/tx/0x7707796f2b334a03bf07e3ffd0d1bfe81fd76a0c4d0028c3027025a7b6a6ed0f) | [phone](docs/screenshots/start-phone.png), [workspace](docs/screenshots/workspace.png) |
 | **Mainnet readiness:** Is the code clean, well-tested, and documented? | 60 tests, 100% line coverage of both contracts, no owner, no upgrade path, both exits proven live | [tests](contracts/test), [threat model](README.md#threat-model) | [deployment](https://testnet.bscscan.com/tx/0x4fc0088a409ecdb9f5eb0d81d0506c6d405cd1c577281db2ff135eb1cd0d1607) | none, see the tests |
 
 ## Proof table
@@ -131,7 +131,7 @@ Four limits to know about:
 
 ## Gas and latency
 
-Measured on BSC Testnet on 24 Dec 2026. All 49 transactions are in the [gate report](docs/day1-gate.md).
+Measured on BSC Testnet on 25 Dec 2026. All 49 transactions are in the [gate report](docs/day1-gate.md).
 
 | Step | Gas | Time |
 | --- | --- | --- |
@@ -160,9 +160,11 @@ rejected, did not match, or were never confirmed.
 | 2 | Deposit too small, on purpose | [Refused](https://testnet.bscscan.com/tx/0x9a41dbcfb27152cec8881520b11929635102692de446d1dade8c12a6a177bee5), deposits returned |
 | 3 | Operator gone, on purpose | [Expired](https://testnet.bscscan.com/tx/0xff666f490750e96e72046624076bd479b1ed0e225cc1637cfe5004b15e2e0f14), deposit returned |
 | 4 | Standing fake debt, open until 2027-01-24 | [Claim](https://testnet.bscscan.com/tx/0xcddd0b858d006252bc9049f6a5fdf6f9c8c82318fa7ed3a994ce357b53a36955) never confirmed |
+| 5 | Page test that stopped early (a mistake in our test script) | Left unsettled. Anyone with a deposit can take it back from 28 Dec 2026 |
+| 6 | Played through the web page, 4 companies | 750 owed, 650 cancelled, 100 settled ([receipt](https://testnet.bscscan.com/tx/0x7707796f2b334a03bf07e3ffd0d1bfe81fd76a0c4d0028c3027025a7b6a6ed0f)) |
 
 An earlier version of the contract, [`0xb325...1c6f`](https://testnet.bscscan.com/address/0xb3255465e4a4fdb13e2eed8fdd087a4850a51c6f), ran 4 cycles
-on the same day. It let the operator close early and allowed 3 companies, so it was replaced.
+on 24 Dec 2026. It let the operator close early and allowed 3 companies, so it was replaced.
 
 ## ScrittaNetting, the reusable library
 

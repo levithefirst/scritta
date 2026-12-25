@@ -116,7 +116,7 @@ async function provider(_source, { method, params }) {
       if (net !== expected) throw new Error(`${who}: "${net}", expected "${expected}"`);
       log(`${who}: ${net}`);
       if (who === W) await shot("ws-2-net");
-      await act(expected.startsWith("You pay") ? "Deposit 50 cUSDC" : "Deposit an encrypted zero");
+      await act(expected === "You pay 50" ? "Deposit 50 cUSDC" : "Deposit an encrypted zero");
     }
     await be(W);
     await page.fill("#auditor", "0x000000000000000000000000000000000000dEaD");

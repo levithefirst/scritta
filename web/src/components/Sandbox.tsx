@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { MAX_AMOUNT, netBooks, parseAmount, PRESETS, type Books } from "../lib/netting";
-import { Tally } from "./Tally";
+import { Summary } from "./Summary";
 import { Origin } from "./ui";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
@@ -47,21 +47,22 @@ export function Sandbox() {
     setTyped((all) => Object.fromEntries(Object.entries(all).filter(([cell, text]) => cell !== `${x}${y}` || problemWith(text))));
 
   return (
-    <section className="block sandbox" id="try" aria-labelledby="try-title">
-      <div className="sandbox-head">
+    <section className="band tint" id="try" aria-labelledby="try-title">
+      <div className="editorial">
         <h2 id="try-title">Try your own <span className="nowrap">4-company</span> loop</h2>
-        <p className="simulated"><Origin kind="Simulated" /> <span>Runs in your browser. Nothing is sent, and nothing here is on-chain.</span></p>
+        <p className="lead">{preset === undefined ? "Your own numbers. Change any amount and the result follows." : PRESETS[preset]!.story}</p>
       </div>
-      <div className="pills" role="group" aria-label="Example groups">
-        {PRESETS.map(({ name }, i) => (
-          <button type="button" key={name} className="pill" aria-pressed={preset === i} onClick={() => choose(i)}>{name}</button>
-        ))}
-        <button type="button" className="pill plain" onClick={() => { setPreset(undefined); setOwes(owes.map((row) => row.map(() => 0))); setTyped({}); }}>Clear all</button>
-      </div>
-      <p className="muted story">{preset === undefined ? "Your own numbers. Change any amount and the result follows." : PRESETS[preset]!.story}</p>
-
-      <div className="sandbox-body">
-        <div className="cell">
+      <div className="frame">
+        <div className="frame-bar">
+          <div className="segments" role="group" aria-label="Example groups">
+            {PRESETS.map(({ name }, i) => (
+              <button type="button" key={name} aria-pressed={preset === i} onClick={() => choose(i)}>{name}</button>
+            ))}
+          </div>
+          <button type="button" className="link" onClick={() => { setPreset(undefined); setOwes(owes.map((row) => row.map(() => 0))); setTyped({}); }}>Clear all</button>
+        </div>
+        <div className="desk-body">
+          <div className="calculator">
           <table className="books">
             <caption>Each row owes each column, in cUSDC. Select any amount to change it.</caption>
             <thead><tr><td />{LETTERS.map((letter) => <th scope="col" key={letter}>{letter}</th>)}<th scope="col" className="sum">Owes in total</th></tr></thead>
@@ -92,20 +93,17 @@ export function Sandbox() {
           {problems.length > 0 && (
             <p id="try-problem" className="note failed" role="alert">{problems.join(" ")} Until then, the result uses the last amount that worked.</p>
           )}
-          <p className="muted small-text legend">{LETTERS.map((letter, i) => `${letter}: ${names[i]}`).join(", ")}</p>
+            <dl className="outcome" aria-label="Net settlement per company">
+              {LETTERS.map((letter, i) => (
+                <div key={letter}><dt>{names[i]}</dt><dd className={result.positions[i]! > 0 ? "receives" : ""}><span key={result.positions[i]} className="tick">{net(result.positions[i]!)}</span></dd></div>
+              ))}
+            </dl>
+          </div>
+          <div className="sandbox-result">
+            <Summary live title="Your group" gross={result.gross} cancelled={result.cancelled} net={result.net} saved={result.saved} />
+          </div>
         </div>
-
-        <div className="cell sandbox-result">
-          <p className="saved"><output aria-live="polite"><span key={result.saved} className="tick">{result.saved.toFixed(1)}%</span></output> <span>less money has to move</span></p>
-          <Tally gross={result.gross} cancelled={result.cancelled} net={result.net} />
-          <h3>Net settlement per company</h3>
-          <dl className="facts positions">
-            {LETTERS.map((letter, i) => (
-              <div key={letter}><dt>{letter}, {names[i]}</dt><dd className={result.positions[i]! > 0 ? "receives" : ""}><span key={result.positions[i]} className="tick">{net(result.positions[i]!)}</span></dd></div>
-            ))}
-          </dl>
-          <p className="small-text">This page can read your numbers, because you typed them here. On BSC Testnet the contract does the same sums on encrypted numbers, and nobody reads them.</p>
-        </div>
+        <p className="frame-foot"><Origin kind="Simulated" /> Runs in your browser and nothing is sent. The contract does the same sums on encrypted numbers, so nobody reads them.</p>
       </div>
     </section>
   );

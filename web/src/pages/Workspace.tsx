@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { formatEther, getAddress, isAddress, parseEther, parseEventLogs, zeroAddress, type Address, type Hex } from "viem";
 import { InFlight } from "../components/InFlight";
-import { AsyncNote, Mark, Origin, Tx, useAsync } from "../components/ui";
+import { AsyncNote, Origin, Tx, useAsync } from "../components/ui";
 import { addPractice, callClearing, connectWallet, getTestMoney, loadPractice, sendGas, type Account } from "../lib/accounts";
 import { abi, CLEARING, CUSDC, ENTRY_STATUS, parseUsdc, PHASES, publicClient, read, short, tokenAbi, usdc, ZERO, type Bond, type Cycle, type Entry, type Position } from "../lib/chain";
 import { fhe, useKeyState } from "../lib/preload";
@@ -526,7 +526,7 @@ export function Workspace() {
 
   return (
     <div className="workspace">
-      <header className="page-head"><h1>Workspace</h1><p className="muted">Encrypted clearing on BSC Testnet, chain 97</p></header>
+      <header className="page-head"><h1>Workspace</h1><p className="lead">Enter what you owe, confirm what others owe, settle the difference. Your amounts are encrypted in this browser.</p></header>
       {saved && <InFlight step={saved} running={busy} tries={tries} blocked={blocked} onContinue={continueStep} onForget={() => keep(undefined)} />}
       <div aria-live="polite">
         <AsyncNote state={job.state} retry={job.retry} clock={!saved} />
@@ -534,7 +534,7 @@ export function Workspace() {
       </div>
 
       <div className="columns">
-        <section className="panel" aria-labelledby="who">
+        <section className="card" aria-labelledby="who">
           <h2 id="who">Acting as</h2>
           {accounts.length > 0 && (
             <div className="accounts" role="group" aria-label="Accounts">
@@ -554,7 +554,7 @@ export function Workspace() {
             </>
           )}
           {me && funds && (
-            <dl className="facts">
+            <dl className="lines facts">
               <div><dt>Gas</dt><dd>{(Number(funds.gas) / 1e18).toFixed(4)} tBNB</dd></div>
               <div><dt>cUSDC balance</dt><dd>{funds.hasMoney ? "encrypted" : "none yet"}</dd></div>
               <div><dt>Deposits allowed</dt><dd>{funds.allowed ? "yes" : "no"}</dd></div>
@@ -571,7 +571,7 @@ export function Workspace() {
 
         <div className="sheets">
           {!cycle && (
-            <section className="panel" aria-labelledby="cycle-title">
+            <section className="card" aria-labelledby="cycle-title">
               <h2 id="cycle-title">Clearing cycle</h2>
               {me ? <OpenCycle me={me} accounts={accounts} busy={busy} go={go} onOpened={showCycle} /> : <p>Connect a wallet to open a cycle, or enter a cycle number to look at one.</p>}
               <form className="form" noValidate onSubmit={(e) => {
@@ -585,21 +585,21 @@ export function Workspace() {
                 {idProblem && <p id="cycle-id-problem" className="note failed" role="alert">{idProblem}</p>}
                 <div><button className="button">Show the cycle</button></div>
               </form>
-              <div className="settled-links"><span className="muted small-text">Settled cycles anyone can read:</span>{[1n, 6n, 7n].map((id) => <button type="button" className="pill" key={String(id)} onClick={() => showCycle(id)}>Cycle {String(id)}</button>)}</div>
+              <div className="settled-links"><span className="muted small-text">Settled cycles anyone can read:</span>{[1n, 6n, 7n].map((id) => <button type="button" className="button small" key={String(id)} onClick={() => showCycle(id)}>Cycle {String(id)}</button>)}</div>
               {cycleId !== undefined && <p role="status">{loadProblem || `Reading cycle ${cycleId}`}</p>}
             </section>
           )}
 
           {cycle && (
             <>
-              <section className="panel" aria-labelledby="cycle-title">
-                <div className="receipt-head"><h2 id="cycle-title">Cycle {String(cycleId)}: {PHASES[cycle.phase]}</h2><button type="button" className="button small" disabled={busy} onClick={() => showCycle(undefined)}>Change</button></div>
+              <section className="card" aria-labelledby="cycle-title">
+                <div className="card-head"><h2 id="cycle-title">Cycle {String(cycleId)}: {PHASES[cycle.phase]}</h2><button type="button" className="button small" disabled={busy} onClick={() => showCycle(undefined)}>Change</button></div>
                 {cycle.phase <= PHASE.Settled && (
                   <ol className="phase-track">
                     {TRACK.map(([name, phases]) => <li key={name} className={cycle.phase > phases[0]! ? "done" : cycle.phase === phases[0] ? "now" : ""}>{name}</li>)}
                   </ol>
                 )}
-                <dl className="facts">
+                <dl className="lines facts">
                   <div><dt>Companies joined</dt><dd>{cycle.participants.length}</dd></div>
                   <div><dt>Entries confirmed</dt><dd>{String(cycle.confirmedCount)} of {String(cycle.entryCount)}</dd></div>
                   {cycle.phase === PHASE.Open && <div><dt>Ready to close</dt><dd>{cycle.readyCount} of {cycle.invitedCount}</dd></div>}
@@ -617,9 +617,9 @@ export function Workspace() {
               </section>
 
               {cycle.totalsVerified && (
-                <section className="receipt" aria-labelledby="receipt-title">
-                  <div className="receipt-head"><div className="receipt-title"><Mark height={34} /><h2 id="receipt-title">Clearing receipt</h2></div><Origin kind="Live" /></div>
-                  <dl className="slip">
+                <section className="card receipt" aria-labelledby="receipt-title">
+                  <div className="card-head"><h2 id="receipt-title">Clearing receipt</h2><Origin kind="Live" /></div>
+                  <dl className="lines slip">
                     <div><dt>Owed in total</dt><dd>{usdc(cycle.grossTotal)}</dd></div>
                     <div><dt>Cancelled</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>
                     <div className="total"><dt>Settled in cUSDC</dt><dd>{usdc(cycle.netTotal)}</dd></div>
@@ -628,7 +628,7 @@ export function Workspace() {
               )}
 
               {joined && hasNet && (
-                <section className="panel" aria-labelledby="net-title">
+                <section className="card" aria-labelledby="net-title">
                   <h2 id="net-title">Your net</h2>
                   {net ? (
                     <p className="net-value">{netText(net, "You pay", "You receive")}</p>
@@ -647,7 +647,7 @@ export function Workspace() {
               )}
 
               {joined && cycle.phase === PHASE.Settled && (
-                <section className="panel" aria-labelledby="cap-title">
+                <section className="card" aria-labelledby="cap-title">
                   <h2 id="cap-title">Prove a limit, not your net</h2>
                   <p>Show a bank or a partner that you had to pay at most a sum you choose in this cycle. One signed bit becomes public, yes or no. Your exact net stays encrypted.</p>
                   <form className="form" noValidate onSubmit={(e) => {
@@ -670,7 +670,7 @@ export function Workspace() {
               )}
 
               {me && cycle.phase >= PHASE.Funding && state!.positions[cycle.participants[0]!]?.netPayable !== ZERO && (
-                <section className="panel" aria-labelledby="auditor-title">
+                <section className="card" aria-labelledby="auditor-title">
                   <h2 id="auditor-title">Auditor view</h2>
                   {joined ? (
                     <form className="form" noValidate onSubmit={(e) => {
@@ -716,7 +716,7 @@ export function Workspace() {
               )}
 
               {joined && (
-                <section className="panel" aria-labelledby="entries-title">
+                <section className="card" aria-labelledby="entries-title">
                   <h2 id="entries-title">Your entries</h2>
                   {mine.length === 0 && <p className="muted">Nothing filed yet.</p>}
                   <ul className="entries">

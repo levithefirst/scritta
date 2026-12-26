@@ -1,36 +1,35 @@
-import { ArrowRight, Check, LockSimple, Prohibit } from "@phosphor-icons/react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Loop, type Stage, type View } from "../components/Loop";
-import { AsyncNote, Mark, External, Origin, Tx, useAsync } from "../components/ui";
+import { Check, LockSimple, Prohibit } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
+import { ClearingDesk, type Stage, type View } from "../components/ClearingDesk";
+import { AsyncNote, External, Origin, Tx, useAsync } from "../components/ui";
 import { read, short, usdc } from "../lib/chain";
 import { ReceiptCards } from "../components/ReceiptCards";
 import { ReflowTable } from "../components/ReflowTable";
 import { Sandbox } from "../components/Sandbox";
-import { Tally } from "../components/Tally";
 import { WaitBar } from "../components/WaitBar";
 import { exitTx, FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
 import { fhe } from "../lib/preload";
 
 const STEPS: { title: string; see: string; links: [string, string][] }[] = [
   {
-    title: "Four companies enter what they owe",
-    see: "8 hidden obligations in 6 entries, 120,000 owed in total.",
-    links: [["A files its pair with B", "an entry on BscScan"]],
+    title: "Each company enters what it owes",
+    see: "Amounts are locked in the browser before they leave it. The demo has 6 entries with 120,000 owed in total.",
+    links: [["A files its pair with B", "An entry"]],
   },
   {
-    title: "The other side confirms each entry",
-    see: "All 6 entries match. Zama's key network signed each result.",
-    links: [["B confirms its pair with A", "a confirmation"], ["open 6 match bits with KMS proof", "the signed result"]],
+    title: "The other side confirms",
+    see: "A debt counts only when both sides state the same number. All 6 entries matched.",
+    links: [["B confirms its pair with A", "A confirmation"], ["open 6 match bits with KMS proof", "The signed result"]],
   },
   {
-    title: "The contract cancels circular debt while everything is encrypted",
-    see: "105,000 cancelled, 87.5% saved.",
-    links: [["netting batch of 100", "the netting transaction"]],
+    title: "The circle cancels",
+    see: "The contract nets the entries while they stay encrypted. 105,000 never has to move.",
+    links: [["netting batch of 100", "The netting"]],
   },
   {
-    title: "Only the net moves, in confidential cUSDC",
-    see: "15,000 settled instead of 120,000.",
-    links: [["settle all in cUSDC", "the settlement"], ["verify receipt totals with KMS proof", "the receipt"]],
+    title: "Only the difference is paid",
+    see: "15,000 settles instead of 120,000, and the three totals are signed and published.",
+    links: [["settle all in cUSDC", "The settlement"], ["verify receipt totals with KMS proof", "The receipt"]],
   },
 ];
 const CHECK_STAGES = ["Load", "KMS proof", "Compare"] as const;
@@ -41,15 +40,6 @@ const COMPARE = [
   ["If someone invents a debt", "Anyone can check it, and read it", "You trust the operator to catch it", "It counts only if the other side confirms"],
   ["If the operator stops", "The contract keeps running", "You wait for the operator", "You take your deposit back yourself"],
   ["Showing an auditor", "Everyone sees everything", "The operator writes a report", <>You open your own net, and only that. <Tx hash={tx(GRANT)}>A live grant</Tx></>],
-];
-const PRIMITIVES = [
-  ["FHE.eq", "checks that both sides entered the same numbers"],
-  ["FHE.add", "adds up what each company owes and is owed"],
-  ["FHE.lt", "finds out which of the two is larger"],
-  ["FHE.sub", "takes one from the other to get the net"],
-  ["FHE.select", "keeps the right result without saying which"],
-  ["FHE.le", "checks that every deposit covers its debt"],
-  ["ERC-7984 cUSDC", "moves the net with the amount encrypted"],
 ];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const bringIntoView = (element: Element | null) =>
@@ -67,12 +57,21 @@ export function RunRecord() {
   return <span>{String(runs)} clearing {runs === 1n ? "run" : "runs"}, {String(refused)} fake or wrong debts refused</span>;
 }
 
-function Receipt({ live }: { live?: LiveDemo }) {
+function Receipt({ live, load }: { live?: LiveDemo; load: ReturnType<typeof useAsync<LiveDemo>> }) {
   const verify = useAsync<bigint[]>();
   const [at, setAt] = useState(0);
   const [tries, setTries] = useState(1);
   const cycle = live?.cycle;
-  if (!cycle) return null;
+  if (!cycle) {
+    return (
+      <div className="card receipt" id="receipt">
+        <h3>Clearing receipt</h3>
+        {load.state.status === "failed"
+          ? <AsyncNote state={load.state} retry={load.retry} />
+          : <p className="small-text" role="status">Reading cycle {RUN.cycleId} from BSC Testnet</p>}
+      </div>
+    );
+  }
   const share = new URL("https://x.com/intent/tweet");
   share.searchParams.set("text", `4 companies owed each other ${usdc(cycle.grossTotal)} cUSDC in a loop.\n\nScritta cancelled ${usdc(cycle.cancelledTotal)} of it on encrypted books and settled ${usdc(cycle.netTotal)}. Nobody outside saw who owed whom.\n\nBuilt with @zama on @BNBCHAIN testnet. #ZamaDeveloperProgram`);
   share.searchParams.set("url", `${location.origin}/`);
@@ -88,26 +87,15 @@ function Receipt({ live }: { live?: LiveDemo }) {
     return stored;
   });
   return (
-    <section className="receipt" aria-labelledby="receipt-title">
-      <div className="receipt-head">
-        <div className="receipt-title"><Mark height={34} /><h2 id="receipt-title">Clearing receipt</h2></div>
-        <Origin kind="Live" />
-      </div>
-      <dl className="slip">
+    <section className="card receipt" id="receipt" aria-labelledby="receipt-title">
+      <div className="card-head"><h3 id="receipt-title">Clearing receipt</h3><Origin kind="Live" /></div>
+      <p className="figure"><span>{usdc(cycle.netTotal)}</span> <small>cUSDC settled</small></p>
+      <dl className="lines">
         <div><dt>Owed in total</dt><dd>{usdc(cycle.grossTotal)}</dd></div>
-        <div><dt>Cancelled</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>
-        <div className="total"><dt>Settled in cUSDC</dt><dd>{usdc(cycle.netTotal)}</dd></div>
+        <div><dt>Cancelled by netting</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>
       </dl>
-      <p className="muted small-text">Read from cycle {RUN.cycleId} on BSC Testnet just now. These three totals are the only sums of the cycle that are ever opened.</p>
-      <div className="row">
-        <button type="button" className="button" onClick={check} disabled={verify.state.status === "pending"}>Ask Zama to check the totals</button>
-        <External href={share.href}>Share to X</External>
-      </div>
-      <p className="small-text">
-        <strong>Ask Zama to check the totals</strong> makes Zama's key network decrypt these three totals again, now, and
-        compares them with the receipt. A <strong>KMS proof</strong> is the signed answer of that network, which the
-        contract checked before it stored a total.
-      </p>
+      <button type="button" className="button primary" onClick={check} disabled={verify.state.status === "pending"}>Ask Zama to check the totals</button>
+      <p className="small-text">Zama's key network decrypts the three totals again and signs the answer. That signature is the KMS proof.</p>
       {verify.state.status === "pending" && (
         <WaitBar label="Checking the totals" stages={CHECK_STAGES} at={at} since={verify.state.since} tries={tries}
           you="The three totals above." others="The same three totals. Who owed whom stays encrypted." />
@@ -116,12 +104,13 @@ function Receipt({ live }: { live?: LiveDemo }) {
       {verify.state.status === "done" && (
         <p className="note good"><Check size={18} aria-hidden /><span>Zama's network decrypted the same three totals and signed them.</span></p>
       )}
+      <p className="card-foot"><span>Cycle {RUN.cycleId}, read just now</span><External href={share.href}>Share to X</External></p>
     </section>
   );
 }
 
 export function Home() {
-  const [view, setView] = useState<View>("split");
+  const [view, setView] = useState<View>("outside");
   const [stage, setStage] = useState<Stage>(0);
   const [shown, setShown] = useState(0); // how many demo steps have run, 5 with the receipt
   const demo = useAsync<LiveDemo>();
@@ -130,32 +119,35 @@ export function Home() {
   const [live, setLive] = useState<LiveDemo>();
   const [playing, setPlaying] = useState(false);
   const figure = useRef<HTMLElement>(null);
+  const netting = useRef<number>(undefined);
 
   useEffect(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), []);
-  useEffect(() => void loadDemo().then(setLive, () => undefined), []);
+  useEffect(() => void demo.run("Reading the cycle from BSC Testnet", loadDemo).then((result) => result && setLive(result)), [demo.run]);
 
-  const play = useCallback(async () => {
+  const play = async () => {
+    clearTimeout(netting.current);
     setPlaying(true);
     bringIntoView(figure.current);
-    setView("companies");
-    setStage(0);
-    setShown(1);
+    setView("group");
     const loaded = demo.run("Reading the cycle from BSC Testnet", loadDemo);
-    const beat = reduced() ? 0 : BEAT;
-    await pause(beat);
-    setStage(1);
-    setShown(2);
-    await pause(beat);
-    setStage(2);
-    setShown(3);
-    await pause(beat);
-    setStage(3);
-    setShown(4);
+    for (const at of [0, 1, 2, 3] as const) {
+      setStage(at);
+      setShown(at + 1);
+      if (at < 3) await pause(reduced() ? 0 : BEAT);
+    }
     const result = await loaded;
     if (result) setLive(result);
     setShown(5);
     setPlaying(false);
-  }, [demo.run]);
+  };
+  // Opening the group's side shows the entries for a moment, then nets them.
+  const look = (next: View) => {
+    setView(next);
+    if (next === "outside" || playing) return;
+    setStage(reduced() ? 3 : 0);
+    clearTimeout(netting.current);
+    netting.current = window.setTimeout(() => setStage(3), BEAT);
+  };
 
   const inspect = () => {
     bringIntoView(document.getElementById("competitor"));
@@ -165,83 +157,143 @@ export function Home() {
   return (
     <>
       <section className="hero">
-        <div className="hero-copy">
-          <h1>Settle what you owe each other without showing who owed whom.</h1>
-          <p className="lead">
-            Scritta cancels the debts that a group of businesses owe each other in a loop, and moves only the small
-            leftover, with every amount hidden.
-          </p>
-          <div className="row">
-            <button type="button" className="button primary" onClick={() => void play()} disabled={playing}>Run the 4-company demo</button>
-            <a className="quiet" href="/app">Open the workspace <ArrowRight size={16} aria-hidden /></a>
-          </div>
-          <p className="muted small-text">No wallet needed. It replays a real run on a public test network.</p>
+        <h1>Settle circular debts without exposing who owed whom.</h1>
+        <p className="lead">When companies owe each other in a circle, most of it cancels out. Pay only the rest, and keep it private.</p>
+        <div className="actions">
+          <button type="button" className="button primary" onClick={() => void play()} disabled={playing}>Run the 4-company demo</button>
+          <a className="button" href="/app">Open the workspace</a>
         </div>
-
-        <figure className="stage" ref={figure}>
-          <div className="switch" role="group" aria-label="Who is looking">
-            <button type="button" aria-pressed={view === "competitor"} className={view === "companies" ? "" : "seen"} onClick={() => setView(view === "competitor" ? "split" : "competitor")}>What your competitors see</button>
-            <button type="button" aria-pressed={view === "companies"} className={view === "competitor" ? "" : "seen"} onClick={() => setView(view === "companies" ? "split" : "companies")}>What you settle</button>
-          </div>
-          <Loop view={view} stage={stage} handles={live?.handles} />
-          {view === "competitor" ? (
-            <div className="tally">
-              <div className="tally-bar blind" aria-hidden />
-              <dl>
-                <div><dt>Every amount</dt><dd>encrypted</dd></div>
-                <div><dt>Who owes whom</dt><dd>encrypted</dd></div>
-                <div><dt>Pairs that filed</dt><dd>6 of 6</dd></div>
-              </dl>
-            </div>
-          ) : shown > 0 && stage < 2 ? <Tally gross={120_000} cancelled={0} net={120_000} /> : <Tally gross={120_000} cancelled={105_000} net={15_000} />}
-          <figcaption>
-            {view === "competitor" ? (stage >= 2 ? "Every company gets a transfer, so nobody can tell who paid. Only the three totals become public." : "Real codes from the public chain. No amount, and no direction.")
-              : shown > 0 && stage >= 2 ? <>The loop cancels, 87.5% less to pay. {shown > 4 && <a href="#receipt">See the receipt</a>}</>
-              : "8 debts between 4 companies. Each company sees only its own lines."}
-          </figcaption>
-        </figure>
+        <p className="small-text">No wallet needed. Replays live cycle {RUN.cycleId} on public testnet.</p>
+        <ClearingDesk ref={figure} view={view} stage={stage} handles={live?.handles} done={shown > 4}
+          onView={look} onStage={(next) => { clearTimeout(netting.current); setStage(next); }} />
       </section>
 
-      <section className="run" id="how-it-clears">
+      <section className="band how" id="how-it-clears">
         <div>
-          <h2>How a group clears its debts</h2>
+          <h2>How multilateral clearing works</h2>
           <ol className="steps">
             {STEPS.map((step, i) => (
               <li key={step.title} className={shown > i ? "lit" : ""}>
-                <span className="step-number" aria-hidden>{i + 1}</span>
+                <span className="step-number" aria-hidden>0{i + 1}</span>
                 <div>
                   <h3>{step.title}</h3>
                   <p>{step.see}</p>
-                  <p className="links">{step.links.map(([label, text]) => <Tx key={label} hash={tx(label)}>{text}</Tx>)}</p>
+                  <p className="pill-links">{step.links.map(([label, text]) => <Tx key={label} hash={tx(label)}>{text}</Tx>)}</p>
                 </div>
-                <Origin kind="Recorded" />
               </li>
             ))}
           </ol>
+          <p className="table-note"><Origin kind="Recorded" /> Every link opens the real transaction on BscScan.</p>
         </div>
-        <div className="run-receipt" id="receipt">
-          <AsyncNote state={demo.state} retry={demo.retry} />
-          {shown > 4 && live ? <Receipt live={live} /> : (
-            <div className="receipt blank">
-              <div className="receipt-head"><h3>Clearing receipt</h3></div>
-              <dl className="slip" aria-hidden>
-                {["Owed in total", "Cancelled", "Settled in cUSDC"].map((label) => <div key={label}><dt>{label}</dt><dd><i /></dd></div>)}
-              </dl>
-              <p className="muted small-text">Run the demo and this slip fills in with the three totals, read from the contract at that moment.</p>
-              <div><button type="button" className="button" onClick={() => void play()} disabled={playing}>Fill in the receipt</button></div>
-            </div>
-          )}
-        </div>
+        <div className="sticky"><Receipt live={live} load={demo} /></div>
       </section>
 
       <Sandbox />
 
-      <ReceiptCards />
-
-      <section className="block">
+      <section className="band" id="proof">
         <div className="editorial">
-        <h2>Why clear debts together</h2>
-        <div className="prose">
+          <h2>Check it yourself</h2>
+          <p className="lead">Three promises, each tested against the live contract. The first two run in your browser now.</p>
+        </div>
+      <div className="proof" id="competitor">
+        <div>
+          <h3>A competitor opens BscScan and sees no amounts</h3>
+          <p>
+            Your browser downloads the demo's transactions and searches them for every amount in the demo. Both
+            directions of a pair are always filed, and an encrypted zero looks like any other number, so even who owes
+            whom stays hidden.
+          </p>
+          <button type="button" className="button" onClick={inspect} disabled={inspection.state.status === "pending"}>See what a competitor sees on BscScan</button>
+          <AsyncNote state={inspection.state} retry={inspection.retry} />
+        </div>
+        <div className="card" aria-live="polite">
+          {inspection.state.status === "done" ? (
+            <>
+              <div className="card-head"><span>{inspection.state.value.transactions} transactions searched</span><Origin kind="Live" /></div>
+              <p className="big-number">{inspection.state.value.found} <span>obligation amounts visible</span></p>
+              <dl className="raw">
+                <div><dt>Sent by</dt><dd><code>{short(inspection.state.value.sample.from, 10, 6)}</code></dd></div>
+                <div><dt>I owe</dt><dd><code>{short(inspection.state.value.sample.handles[0]!, 12, 6)}</code></dd></div>
+                <div><dt>They owe</dt><dd><code>{short(inspection.state.value.sample.handles[1]!, 12, 6)}</code></dd></div>
+              </dl>
+              <p className="pill-links"><Tx hash={inspection.state.value.sample.hash}>Open this entry on BscScan</Tx></p>
+              <p className="muted small-text">What is public: which companies joined, which pairs filed, and whether both sides agreed.</p>
+            </>
+          ) : (
+            <p className="empty"><LockSimple size={28} aria-hidden /><span>The search result will appear here.</span></p>
+          )}
+        </div>
+      </div>
+
+      <div className="proof" id="fake-debt">
+        <div>
+          <h3>Nobody can invent a debt</h3>
+          <p>
+            In an open cycle on BSC Testnet, company A claims that company B owes it 50,000. B never agreed. Press the
+            button and your browser asks the live contract to accept A's claim.
+          </p>
+          <p className="small-text">
+            <strong>Live:</strong> the button makes a read-only check. It costs nothing and leaves no transaction. <strong>Recorded:</strong> A
+            also tried it with a real transaction, which <Tx hash={tx("A tries to confirm its own claim")}>reverted on BscScan</Tx>.
+          </p>
+          <button type="button" className="button" disabled={fake.state.status === "pending"} onClick={() => void fake.run("Asking the contract on BSC Testnet", tryFakeDebt)}>Try a fake debt</button>
+          <AsyncNote state={fake.state} retry={fake.retry} />
+        </div>
+        <div className="card" aria-live="polite">
+          {fake.state.status === "done" ? (
+            <>
+              <div className="card-head"><span>Cycle {FAKE.cycleId}, entry {FAKE.entryId}</span><Origin kind="Live" /></div>
+              <p className="refused"><Prohibit size={30} aria-hidden /> Refused</p>
+              <p>{fake.state.value === "DeadlinePassed"
+                ? "The contract answered DeadlinePassed. The claim was never confirmed, so it counts for nothing."
+                : "The contract answered OnlyCounterpartyCanConfirm. Only B can confirm a debt of B."}</p>
+              <p className="pill-links"><Tx hash={FAKE.filedIn}>The claim on BscScan</Tx></p>
+            </>
+          ) : (
+            <p className="empty"><LockSimple size={28} aria-hidden /><span>The contract's answer will appear here.</span></p>
+          )}
+        </div>
+      </div>
+
+      <div className="proof" id="exit">
+        <div>
+          <h3>What if we disappear?</h3>
+          <p>
+            Your deposit does not depend on us. When the deadlines pass, any company takes its own deposit back with one
+            transaction. It needs no operator, no website and no answer from Zama's network.
+          </p>
+          <p>
+            Cycles can also ask every company for the same small bond. It comes back when the cycle settles or expires. If
+            someone deposits too little, only that company loses its bond, and the others share it.
+          </p>
+          <p>We tested it: the operator opened a cycle and then did nothing more. Company B left with its money.</p>
+        </div>
+        <div className="card">
+          <div className="card-head"><span>Real transactions, both ways out</span><Origin kind="Recorded" /></div>
+          <h4>The operator vanished</h4>
+          <p className="pill-links">
+            <Tx hash={exitTx("expired: B deposits, nobody else does")}>B deposits</Tx>
+            <Tx hash={exitTx("CycleExpired: B leaves with its deposit, without the operator")}>CycleExpired, B gets it back</Tx>
+          </p>
+          <h4>Someone deposited too little</h4>
+          <p className="pill-links">
+            <Tx hash={exitTx("CycleRefused: the underfunded cycle is refused")}>CycleRefused</Tx>
+            <Tx hash={exitTx("refund: B takes its deposit back")}>B is refunded</Tx>
+          </p>
+          <p className="muted small-text">Without a bond, the contract says that the cycle was short, never who was short or by how much.</p>
+          <h4>The same, in a cycle with a bond</h4>
+          <p className="pill-links">
+            <Tx hash={exitTx("BondForfeited: only A was short, with KMS proof")}>One bit per company is opened</Tx>
+            <Tx hash={exitTx("bonded: B takes its bond and its share back")}>B gets its bond and a share of A's</Tx>
+          </p>
+        </div>
+      </div>
+      </section>
+
+      <section className="band tint">
+        <div className="editorial">
+          <h2>Why clear debts together</h2>
+          <div className="prose">
         <p>
           In this demo the group needs 15,000 in cash instead of 120,000, which is 87.5% less. That is one example, not a
           forecast. Netting between many parties is an old idea with real results: CLS, which settles currency trades for
@@ -255,126 +307,20 @@ export function Home() {
           traders teamed up in public to push the price there</External> (Decrypt, 17 March 2025). A company that settles its debts on a public chain shows its
           partners, its amounts and its weak moments in the same way.
         </p>
-        </div>
+          </div>
         </div>
         <ReflowTable label="Public chain, trusted clearinghouse and Scritta compared" head={["Question", "Public chain", "Trusted clearinghouse", "Scritta"]} rows={COMPARE} />
       </section>
 
-      <section className="split" id="competitor">
-        <div>
-          <h2>A competitor opens BscScan and sees no amounts</h2>
-          <p>
-            Your browser downloads the demo's transactions and searches them for every amount in the demo. Both
-            directions of a pair are always filed, and an encrypted zero looks like any other number, so even who owes
-            whom stays hidden.
-          </p>
-          <button type="button" className="button" onClick={inspect} disabled={inspection.state.status === "pending"}>See what a competitor sees on BscScan</button>
-          <AsyncNote state={inspection.state} retry={inspection.retry} />
-        </div>
-        <div className="cell" aria-live="polite">
-          {inspection.state.status === "done" ? (
-            <>
-              <div className="ledger-head"><span>{inspection.state.value.transactions} transactions searched</span><Origin kind="Live" /></div>
-              <p className="big-number">{inspection.state.value.found} <span>obligation amounts visible</span></p>
-              <dl className="raw">
-                <div><dt>Sent by</dt><dd><code>{short(inspection.state.value.sample.from, 10, 6)}</code></dd></div>
-                <div><dt>I owe</dt><dd><code>{short(inspection.state.value.sample.handles[0]!, 12, 6)}</code></dd></div>
-                <div><dt>They owe</dt><dd><code>{short(inspection.state.value.sample.handles[1]!, 12, 6)}</code></dd></div>
-              </dl>
-              <p className="links"><Tx hash={inspection.state.value.sample.hash}>Open this entry on BscScan</Tx></p>
-              <p className="muted small-text">What is public: which companies joined, which pairs filed, and whether both sides agreed.</p>
-            </>
-          ) : (
-            <p className="empty"><LockSimple size={28} aria-hidden /><span>The search result will appear here.</span></p>
-          )}
-        </div>
-      </section>
+      <ReceiptCards />
 
-      <section className="split" id="fake-debt">
-        <div>
-          <h2>Nobody can invent a debt</h2>
-          <p>
-            In an open cycle on BSC Testnet, company A claims that company B owes it 50,000. B never agreed. Press the
-            button and your browser asks the live contract to accept A's claim.
-          </p>
-          <p className="small-text">
-            <strong>Live:</strong> the button makes a read-only check. It costs nothing and leaves no transaction. <strong>Recorded:</strong> A
-            also tried it with a real transaction, which <Tx hash={tx("A tries to confirm its own claim")}>reverted on BscScan</Tx>.
-          </p>
-          <button type="button" className="button" disabled={fake.state.status === "pending"} onClick={() => void fake.run("Asking the contract on BSC Testnet", tryFakeDebt)}>Try a fake debt</button>
-          <AsyncNote state={fake.state} retry={fake.retry} />
+      <section className="band closer">
+        <h2>Clear your group's debts. Keep every book closed.</h2>
+        <p className="lead">Open a cycle with 4 to 20 companies and test money. Alone today? Play every side with practice companies.</p>
+        <div className="actions">
+          <a className="button primary" href="/app">Open the workspace</a>
+          <a className="quiet" href="/judges">Read the judge brief</a>
         </div>
-        <div className="cell" aria-live="polite">
-          {fake.state.status === "done" ? (
-            <>
-              <div className="ledger-head"><span>Cycle {FAKE.cycleId}, entry {FAKE.entryId}</span><Origin kind="Live" /></div>
-              <p className="refused"><Prohibit size={30} aria-hidden /> Refused</p>
-              <p>{fake.state.value === "DeadlinePassed"
-                ? "The contract answered DeadlinePassed. The claim was never confirmed, so it counts for nothing."
-                : "The contract answered OnlyCounterpartyCanConfirm. Only B can confirm a debt of B."}</p>
-              <p className="links"><Tx hash={FAKE.filedIn}>The claim on BscScan</Tx></p>
-            </>
-          ) : (
-            <p className="empty"><LockSimple size={28} aria-hidden /><span>The contract's answer will appear here.</span></p>
-          )}
-        </div>
-      </section>
-
-      <section className="split" id="exit">
-        <div>
-          <h2>What if we disappear?</h2>
-          <p>
-            Your deposit does not depend on us. When the deadlines pass, any company takes its own deposit back with one
-            transaction. It needs no operator, no website and no answer from Zama's network.
-          </p>
-          <p>
-            Cycles can also ask every company for the same small bond. It comes back when the cycle settles or expires. If
-            someone deposits too little, only that company loses its bond, and the others share it.
-          </p>
-          <p>We tested it: the operator opened a cycle and then did nothing more. Company B left with its money.</p>
-        </div>
-        <div className="cell">
-          <div className="ledger-head"><span>Real transactions, both ways out</span><Origin kind="Recorded" /></div>
-          <h3>The operator vanished</h3>
-          <p className="links">
-            <Tx hash={exitTx("expired: B deposits, nobody else does")}>B deposits</Tx>
-            <Tx hash={exitTx("CycleExpired: B leaves with its deposit, without the operator")}>CycleExpired, B gets it back</Tx>
-          </p>
-          <h3>Someone deposited too little</h3>
-          <p className="links">
-            <Tx hash={exitTx("CycleRefused: the underfunded cycle is refused")}>CycleRefused</Tx>
-            <Tx hash={exitTx("refund: B takes its deposit back")}>B is refunded</Tx>
-          </p>
-          <p className="muted small-text">Without a bond, the contract says that the cycle was short, never who was short or by how much.</p>
-          <h3>The same, in a cycle with a bond</h3>
-          <p className="links">
-            <Tx hash={exitTx("BondForfeited: only A was short, with KMS proof")}>One bit per company is opened</Tx>
-            <Tx hash={exitTx("bonded: B takes its bond and its share back")}>B gets its bond and a share of A's</Tx>
-          </p>
-        </div>
-      </section>
-
-      <section className="block" id="how">
-        <div className="editorial">
-          <h2>How it's built</h2>
-          <div className="prose">
-            <p>The contract computes on encrypted numbers with Zama's FHEVM. These are the operations it uses.</p>
-            <p>
-              A <strong>KMS proof</strong> is a signed answer: Zama's key network decrypts one value that the contract made
-              public, and the contract checks the signatures before it believes the answer.
-            </p>
-          </div>
-        </div>
-        <ul className="primitives">{PRIMITIVES.map(([name, does]) => <li key={name}><code>{name}</code><span>{does}</span></li>)}</ul>
-      </section>
-
-      <section className="closing">
-        <h2>Clear your own group</h2>
-        <p>
-          Open a cycle with 4 to 20 companies and test money. No partners at hand? The app can create practice companies
-          in your browser, so you can play every side.
-        </p>
-        <a className="button primary" href="/app">Open the workspace <ArrowRight size={18} aria-hidden /></a>
       </section>
     </>
   );

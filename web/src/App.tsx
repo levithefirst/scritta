@@ -48,13 +48,13 @@ export function App() {
           <a href="/app" aria-current={path === "/app" ? "page" : undefined}>Workspace</a>
           <a href="/judges" aria-current={path === "/judges" ? "page" : undefined}>Judges</a>
         </nav>
-        <span className="network"><span>BSC Testnet</span> <span>chain 97</span></span>
+        <span className="chip network"><i className="dot" />BSC Testnet</span>
         <ThemeButton />
       </div></header>
       <main id="main">
         <Suspense fallback={<p className="note pending"><CircleNotch size={18} className="spin" aria-hidden /> Loading</p>}>
           {path === "/" ? <Home /> : path === "/app" ? <Workspace /> : path === "/judges" ? <Judges /> : (
-            <section className="closing"><h1>Page not found</h1><a className="button" href="/">Go to the start page</a></section>
+            <section className="hero"><h1>Page not found</h1><a className="button" href="/">Go to the start page</a></section>
           )}
         </Suspense>
       </main>

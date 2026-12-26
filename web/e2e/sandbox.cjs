@@ -11,8 +11,9 @@ const BAD = ["-500", "1.5", "1e3", "<script>alert(1)</script>", "abc", "1,5", "1
 const GOOD = { "0": "0", "007": "7", "28000": "28,000", "28,000": "28,000", " 42 ": "42", "999999999": "999,999,999", "": "0" };
 const PRESETS = { "DAO treasury ring": "245,000", "Market-maker netting": "3,125,000", "Agency loop": "71,000" };
 
-async function check(browser, width, colorScheme) {
-  const page = await (await browser.newContext({ viewport: { width, height: 900 }, colorScheme })).newPage();
+async function check(browser, width, theme) {
+  const page = await (await browser.newContext({ viewport: { width, height: 900 } })).newPage();
+  if (theme === "dark") await page.addInitScript(() => localStorage.setItem("scritta-theme", "dark"));
   const errors = [];
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   page.on("pageerror", (error) => errors.push(error.message));
@@ -64,7 +65,7 @@ async function check(browser, width, colorScheme) {
   assert.ok(await page.locator(".books input").evaluateAll((all) => all.every((input) => input.value === "999,999,999" && input.scrollWidth <= input.clientWidth)), "the largest amount is never cut off");
   await fits();
   assert.deepEqual(errors, []);
-  console.log(`ok ${width} px ${colorScheme}`);
+  console.log(`ok ${width} px ${theme}`);
 }
 
 (async () => {

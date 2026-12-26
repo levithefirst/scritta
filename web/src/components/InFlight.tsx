@@ -16,7 +16,7 @@ export function InFlight({ step, running, tries, blocked, onContinue, onForget }
   onForget: () => void;
 }) {
   return (
-    <section className="panel in-flight" aria-label="Step in progress">
+    <section className="card in-flight" aria-label="Step in progress">
       <WaitBar label={`${WHAT[step.kind]}, cycle ${step.cycle}`} stages={STAGES} at={step.stage} since={step.since} tries={running ? tries : 1} {...whoSees(step.kind, step.stage)} />
       {!running && (
         <>

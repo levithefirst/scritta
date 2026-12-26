@@ -1,14 +1,16 @@
 import { marked } from "marked";
 import { useMemo, useState } from "react";
 import source from "../../../JUDGES.md?raw";
+import { Summary } from "../components/Summary";
 import { External, Tx } from "../components/ui";
 import { addressUrl, CLEARING } from "../lib/chain";
-import { readable, RECEIPTS } from "../lib/receipts";
+import { RECEIPTS, savedPercent } from "../lib/receipts";
 import { RunRecord } from "./Home";
 
 const REPO = "https://github.com/levithefirst/scritta/blob/main/";
 const SITE = "https://scritta.vercel.app";
 const fromSite = (path: string) => (path.startsWith("docs/screenshots/") ? path.slice("docs".length) : path);
+const whole = (units: string) => Number(units) / 1e6;
 const LABEL = /^(Recorded|Live)( and live)?$/;
 
 /** Renders JUDGES.md itself, so the page and the file can never disagree. */
@@ -56,18 +58,22 @@ export function Judges() {
   const { html, contents } = useMemo(render, []);
   const [wide] = useState(() => matchMedia("(min-width: 1080px)").matches);
   const demo = RECEIPTS[0]!;
-  const { gross, cancelled, net } = readable(demo);
   return (
     <article className="dossier">
-      <header className="page-head"><h1>Scritta for judges</h1><p className="muted">Check it all in about 2 minutes, without a wallet</p></header>
-      <dl className="facts sheet-facts">
-        <div><dt>Contract</dt><dd><External href={addressUrl(CLEARING)}><code>{CLEARING}</code></External></dd></div>
-        <div><dt>Network</dt><dd>BSC Testnet, chain 97</dd></div>
-        <div><dt>Demo cycle</dt><dd>{gross} owed, {cancelled} cancelled, {net} settled</dd></div>
-        <div><dt>Receipt</dt><dd><Tx hash={demo.receiptTx} /></dd></div>
-        <div><dt>Settlement</dt><dd><Tx hash={demo.settlementTx} /></dd></div>
-        <div><dt>Run record</dt><dd><RunRecord /></dd></div>
-      </dl>
+      <header className="page-head">
+        <h1>Scritta for judges</h1>
+        <p className="lead">Check every claim in about 2 minutes. No wallet, no sign-up.</p>
+      </header>
+      <div className="frame desk-body dossier-facts">
+        <dl className="lines">
+          <div><dt>Contract</dt><dd><External href={addressUrl(CLEARING)}><code>{CLEARING}</code></External></dd></div>
+          <div><dt>Network</dt><dd>BSC Testnet, chain 97</dd></div>
+          <div><dt>Receipt</dt><dd><Tx hash={demo.receiptTx} /></dd></div>
+          <div><dt>Settlement</dt><dd><Tx hash={demo.settlementTx} /></dd></div>
+          <div><dt>Run record</dt><dd><RunRecord /></dd></div>
+        </dl>
+        <Summary title={`Demo cycle ${demo.cycleId}, on-chain totals`} gross={whole(demo.gross)} cancelled={whole(demo.cancelled)} net={whole(demo.net)} saved={Number(savedPercent(demo))} />
+      </div>
       <div className="dossier-body">
         <nav aria-label="On this page">
           <details open={wide}>

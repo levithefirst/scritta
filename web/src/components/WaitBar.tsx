@@ -12,7 +12,7 @@ export function WaitBar({ label, stages, at, since, tries = 1, you, others }: {
 }) {
   return (
     <div className="wait">
-      <div className="ledger-head"><span>{label}</span>{since !== undefined && <Elapsed since={since} />}</div>
+      <div className="card-head"><span>{label}</span>{since !== undefined && <Elapsed since={since} />}</div>
       <ol className="phase-track stage-track" style={{ gridTemplateColumns: `repeat(${stages.length}, 1fr)` }}>
         {stages.map((name, i) => (
           <li key={name} className={i < at ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>{name}</li>

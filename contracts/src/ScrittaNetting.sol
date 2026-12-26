@@ -253,6 +253,14 @@ library ScrittaNetting {
         netReceivable = FHE.select(owes, zero, FHE.sub(receivables, payables));
     }
 
+    /// @notice One encrypted bit: the net payable of a party is at most `cap`. Says nothing else.
+    /// @dev The importing contract decides who may ask and whether the bit is ever opened.
+    function netAtMost(Book storage book, uint256 index, uint64 cap) internal returns (ebool holds) {
+        if (!book.netted) revert NotNetted();
+        holds = FHE.le(book.netPayables[index], cap);
+        FHE.allowThis(holds);
+    }
+
     // ------------------------------------------------------------------ views
 
     function entryAt(Book storage book, uint256 id) internal view returns (Entry memory) {

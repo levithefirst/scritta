@@ -24,7 +24,7 @@ abstract contract ClearingBase is TestFhevm {
     function setUp() public virtual override {
         super.setUp();
         token = new MockConfidentialToken();
-        clearing = new ScrittaClearing(token);
+        clearing = new ScrittaClearing(token, false);
         (outsider, outsiderKey) = makeAddrAndKey("outsider");
     }
 
@@ -33,6 +33,10 @@ abstract contract ClearingBase is TestFhevm {
     }
 
     function _open(uint256 count, bool revealTotals) internal returns (uint256 id) {
+        return _open(count, revealTotals, 0);
+    }
+
+    function _open(uint256 count, bool revealTotals, uint96 bond) internal returns (uint256 id) {
         delete party;
         delete partyKey;
         for (uint256 i; i < count; ++i) {
@@ -41,10 +45,10 @@ abstract contract ClearingBase is TestFhevm {
             partyKey.push(key);
         }
         vm.prank(operator);
-        id = clearing.openCycle(party, 1 days, 1 days, 1 days, revealTotals);
+        id = clearing.openCycle(party, 1 days, 1 days, 1 days, revealTotals, bond);
         for (uint256 i; i < count; ++i) {
-            vm.prank(party[i]);
-            clearing.join(id);
+            hoax(party[i], bond);
+            clearing.join{value: bond}(id);
         }
     }
 

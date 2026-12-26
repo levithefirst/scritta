@@ -6,7 +6,7 @@
 // The four company keys are derived from the deployer key, so no other secret is stored.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { encodeDeployData, encodeFunctionData, formatEther } from "viem";
-import { abi, auditor, companies, createRunner, deployer, env, eventArgs, expect, NAMES, onToken, PHASE, USDC } from "./runner.mjs";
+import { abi, auditor, BOND, companies, createRunner, deployer, env, eventArgs, expect, NAMES, onToken, PHASE, USDC } from "./runner.mjs";
 import { ADDRESSES, assertTestnet, EXPLORER, LOCAL, publicClient, sdkFor, timed, tokenAbi } from "./stack.mjs";
 
 const here = new URL(".", import.meta.url);
@@ -44,7 +44,7 @@ async function main() {
     token = mock.contractAddress;
   }
   if (!clearing) {
-    const data = encodeDeployData({ abi, bytecode: artifact("ScrittaClearing.sol", "ScrittaClearing").bytecode.object, args: [token] });
+    const data = encodeDeployData({ abi, bytecode: artifact("ScrittaClearing.sol", "ScrittaClearing").bytecode.object, args: [token, false] }); // false: no mainnet switch
     clearing = (await send("deploy ScrittaClearing", deployer, { data })).contractAddress;
   }
   record.clearing = clearing;
@@ -67,10 +67,10 @@ async function main() {
   }));
 
   // ---- open and join
-  const opened = await send("open cycle", deployer, call("openCycle", [companies.map((c) => c.address), 21_600, 21_600, 3600]));
+  const opened = await send("open cycle", deployer, call("openCycle", [companies.map((c) => c.address), 21_600, 21_600, 3600, true, BOND]));
   const cycleId = eventArgs(opened, "CycleOpened").cycleId;
   record.cycleId = Number(cycleId);
-  await Promise.all(companies.map((c, i) => send(`${NAMES[i]} joins`, c, call("join", [cycleId]))));
+  await Promise.all(companies.map((c, i) => send(`${NAMES[i]} joins`, c, { ...call("join", [cycleId]), value: BOND })));
 
   // ---- encrypt: each company encrypts all of its own numbers under one proof
   // A files a false A-B entry: "B owes me 50,000". C and D first disagree: C says 15,000, D says 1,500.
@@ -203,6 +203,25 @@ async function main() {
   expect(gross === 120_000n * USDC && cancelled === 105_000n * USDC && net === 15_000n * USDC, `totals are ${gross} ${cancelled} ${net}`);
   await send("verify receipt totals with KMS proof", deployer, call("verifyReceipt", [cycleId, gross, cancelled, net, opened3.decryptionProof]));
   record.checks.b = `gross ${gross / USDC}, cancelled ${cancelled / USDC} (${Number((cancelled * 1000n) / gross) / 10}% saved), net ${net / USDC}, in ${nettingTransactions} netting transaction(s)`;
+
+  // ---- the bonds go back after settlement
+  await Promise.all(companies.map((c, i) => send(`${NAMES[i]} takes its bond back`, c, call("withdrawBond", [cycleId]))));
+  const left = await publicClient.getBalance({ address: clearing });
+  expect(left === 0n, `the contract still holds ${left}`);
+  record.checks.bond = `4 companies posted ${formatEther(BOND)} tBNB each when they joined and got it back after settlement`;
+
+  // ---- threshold proof: B shows "at most 12,000" and never its 10,000
+  const cap = 12_000n * USDC;
+  await send("B asks for a proof that its net was at most 12,000", companies[1], call("proveNetAtMost", [cycleId, cap]));
+  const [holds] = await read("getNetProof", [cycleId, address(1), cap]);
+  const capBit = await patiently("KMS opens the threshold bit", () => publicSdk.decryption.decryptPublicValues([holds]));
+  expect(Boolean(capBit.clearValues[holds]) === true, "B's net is at most 12,000");
+  await send("record the threshold bit with KMS proof", deployer, call("finalizeNetProof", [cycleId, address(1), cap, true, capBit.decryptionProof]));
+  const [, opened4, result4] = await read("getNetProof", [cycleId, address(1), cap]);
+  expect(opened4 && result4, "the threshold proof is on-chain");
+  const exact = await publicSdk.decryption.decryptPublicValues([positions[1].netPayable]).then(() => null, (error) => error.name);
+  expect(exact, "B's net itself must stay private");
+  record.checks.threshold = `one KMS-verified bit says that B's net payable was at most 12,000 cUSDC. Opening the net itself was refused (${exact})`;
 
   // ---- leak scan: no obligation amount as a 32-byte word in any calldata or log
   const secrets = new Map([...PAIRS.flatMap(([, , a, b]) => [a, b]), ...FAKE, WRONG, 5_000n, 10_000n, 15_000n]

@@ -26,7 +26,7 @@ contract ClearingRefusalsTest is ClearingBase {
     function test_deploysOnTestnetsOnly() public {
         vm.chainId(56);
         vm.expectRevert(abi.encodeWithSelector(ScrittaClearing.TestnetOnly.selector, 56));
-        new ScrittaClearing(token);
+        new ScrittaClearing(token, false);
     }
 
     function test_openCycleRefusesBadWindowsAndDuplicates() public {

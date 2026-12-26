@@ -62,6 +62,10 @@ contract LimitsTest is ClearingBase {
         _cycleOf(4, true);
     }
 
+    function test_limits_8() public {
+        _cycleOf(8, true);
+    }
+
     function test_limits_10() public {
         _cycleOf(10, true);
     }

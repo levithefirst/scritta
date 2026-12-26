@@ -1,14 +1,15 @@
-// Proves both ways out on a live contract, with real transactions:
+// Proves every way out on a live contract, with real transactions:
 //
 //   refused   one debtor deposits too little, the contract refuses the cycle, deposits go back
 //   expired   the operator opens a cycle and vanishes, the deadlines pass, a company leaves alone
+//   bonded    the refused cycle again, with a bond: only the company that was short loses its bond
 //
 //   node script/exit-proofs.mjs [--local]     needs a finished live-gate run and the same key
 //
-// Writes docs/exit-proofs.json. Company B is the one that gets its money back in both runs.
+// Writes docs/exit-proofs.json. Company B is the one that gets its money back in every run.
 import { readFileSync, writeFileSync } from "node:fs";
-import { encodeFunctionData } from "viem";
-import { abi, companies, createRunner, deployer, eventArgs, expect, NAMES, PHASE, USDC } from "./runner.mjs";
+import { encodeFunctionData, formatEther } from "viem";
+import { abi, BOND, companies, createRunner, deployer, eventArgs, expect, NAMES, PHASE, USDC } from "./runner.mjs";
 import { assertTestnet, LOCAL, publicClient, sdkFor, timed, tokenAbi } from "./stack.mjs";
 
 const folder = new URL(LOCAL ? "../cache/" : "../../docs/", import.meta.url);
@@ -16,7 +17,7 @@ const { clearing, token } = JSON.parse(readFileSync(new URL("live-gate.json", fo
 const record = { chainId: LOCAL ? 31337 : 97, clearing, startedAt: new Date().toISOString(), transactions: [], checks: {}, latency: {} };
 const call = (functionName, args) => ({ to: clearing, data: encodeFunctionData({ abi, functionName, args }) });
 const read = (functionName, args) => publicClient.readContract({ address: clearing, abi, functionName, args });
-// In both runs A owes C 100 and B owes C 200. The other pairs file nothing.
+// In every run A owes C 100 and B owes C 200. The other pairs file nothing.
 const DEBTS = [[0, 100n], [1, 200n]];
 const WINDOWS = LOCAL ? [180, 60, 20] : [420, 60, 20]; // seconds for submitting, funding and the exit delay of the expired run
 
@@ -43,10 +44,10 @@ async function main() {
   };
 
   // Opens a cycle and brings it to funding. `driver` sends the steps that need no particular company.
-  async function toFunding(tag, windows, driver) {
-    const opened = await send(`${tag}: operator opens the cycle`, deployer, call("openCycle", [companies.map((x) => x.address), ...windows]));
+  async function toFunding(tag, windows, driver, bond = 0n) {
+    const opened = await send(`${tag}: operator opens the cycle`, deployer, call("openCycle", [companies.map((x) => x.address), ...windows, true, bond]));
     const { cycleId } = eventArgs(opened, "CycleOpened");
-    await Promise.all(companies.map((x, i) => send(`${tag}: ${NAMES[i]} joins`, x, call("join", [cycleId]))));
+    await Promise.all(companies.map((x, i) => send(`${tag}: ${NAMES[i]} joins`, x, { ...call("join", [cycleId]), value: bond })));
     const ids = await Promise.all(DEBTS.map(async ([who]) =>
       eventArgs(await send(`${tag}: ${NAMES[who]} files its debt to C`, companies[who], call("submitPair", [cycleId, companies[2].address, ...pair([a, b][who], 0)])), "PairProposed").entryId));
     await Promise.all(DEBTS.map(([who], i) => send(`${tag}: C confirms its pair with ${NAMES[who]}`, companies[2], call("confirmPair", [cycleId, ids[i], ...pair(c, who * 2)]))));
@@ -85,7 +86,7 @@ async function main() {
     // After opening the cycle the operator does nothing. Company B drives every open step.
     // Its balance is read first, because a slow decryption could outlast the funding window.
     const start = await balanceOfB("expired: B's balance at the start");
-    const id = await toFunding("expired", WINDOWS, companies[1]);
+    const id = await toFunding("expired", WINDOWS, companies[1], BOND);
     await send("expired: B deposits, nobody else does", companies[1], call("deposit", [id, ...of(b, 3)]));
     const { exitTime } = await read("getCycle", [id]);
     if (LOCAL) {
@@ -95,16 +96,43 @@ async function main() {
     while ((await publicClient.getBlock()).timestamp < BigInt(exitTime)) await new Promise((resolve) => setTimeout(resolve, 1500));
     const receipt = await send("CycleExpired: B leaves with its deposit, without the operator", companies[1], call("withdrawDeposit", [id]));
     expect(eventArgs(receipt, "CycleExpired") && eventArgs(receipt, "DepositWithdrawn"), "CycleExpired and DepositWithdrawn were emitted");
+    await Promise.all(companies.map((x, i) => send(`expired: ${NAMES[i]} takes its bond back`, x, call("withdrawBond", [id]))));
     const end = await balanceOfB("expired: B's balance after the exit");
     expect(end === start, `B went ${start} ${end}`);
     expect((await read("getCycle", [id])).phase === PHASE.Expired, "phase is Expired");
     record.expiredCycle = Number(id);
-    record.checks.expired = "the operator only opened the cycle. After the exit time B took its full 200 back in one transaction";
+    record.checks.expired = "the operator only opened the cycle. After the exit time B took its full 200 back in one transaction, and all 4 bonds went back";
   }
 
-  // One after the other, because both compare B's token balance.
+  async function bonded() {
+    const id = await toFunding("bonded", [3600, 3600, 3600], deployer, BOND);
+    await Promise.all([a, b, c, d].map((input, i) => send(`bonded: ${NAMES[i]} deposits`, companies[i], call("deposit", [id, ...of(input, [2, 2, 4, 0][i])]))));
+    await send("bonded: compute the funding bit", deployer, call("requestSettlement", [id]));
+    const { funded, participants } = await read("getCycle", [id]);
+    const bit = await patiently("bonded: KMS opens the funding bit", () => publicSdk.decryption.decryptPublicValues([funded]));
+    expect(Boolean(bit.clearValues[funded]) === false, "the cycle is short of funds");
+    await send("bonded: the underfunded cycle is refused", deployer, call("finalizeFunding", [id, false, bit.decryptionProof]));
+    // The contract lists companies in the order they joined.
+    const bits = await Promise.all(participants.map(async (x) => (await read("getBond", [id, x]))[2]));
+    const opened = await patiently("bonded: KMS opens who was short", () => publicSdk.decryption.decryptPublicValues(bits));
+    const covered = bits.map((handle) => Boolean(opened.clearValues[handle]));
+    expect(covered.every((ok, i) => ok === (participants[i] !== companies[0].address)), `covered is ${covered}`);
+    await send("BondForfeited: only A was short, with KMS proof", deployer, call("resolveShortfall", [id, covered, opened.decryptionProof]));
+    await send("bonded: A tries to take its bond back", companies[0], call("withdrawBond", [id]), { expectRevert: true });
+    const share = BOND / 3n;
+    await Promise.all([1, 2, 3].map(async (i) => {
+      const receipt = await send(`bonded: ${NAMES[i]} takes its bond and its share back`, companies[i], call("withdrawBond", [id]));
+      expect(eventArgs(receipt, "BondReturned").paid === BOND + share, `${NAMES[i]} got its bond and a third of A's`);
+    }));
+    await Promise.all([0, 1].map((i) => send(`bonded: ${NAMES[i]} takes its cUSDC deposit back`, companies[i], call("withdrawDeposit", [id]))));
+    record.bondedCycle = Number(id);
+    record.checks.bonded = `every company posted ${formatEther(BOND)} tBNB. A was short and lost it, B, C and D got their own bond and a third of A's. A still got its cUSDC deposit back`;
+  }
+
+  // One after the other, because they compare B's token balance.
   await refused();
   await expired();
+  await bonded();
   for (const sdk of [...sdks, publicSdk]) sdk.terminate();
 }
 

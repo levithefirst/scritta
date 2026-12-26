@@ -35,7 +35,7 @@ contract LiveTokenForkTest is ClearingBase {
         // forge-lint: disable-next-line(unsafe-typecast)
         forkUnknown(IWrapper(CUSDC).confidentialTotalSupply(), uint64(IUsdcMock(USDC_MOCK).balanceOf(CUSDC)));
         token = IERC7984Minimal(CUSDC);
-        clearing = new ScrittaClearing(token);
+        clearing = new ScrittaClearing(token, false);
         forked = true;
     }
 

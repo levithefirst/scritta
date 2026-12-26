@@ -19,6 +19,9 @@ const key = raw.startsWith("0x") ? raw : `0x${raw}`;
 const derived = (name) => privateKeyToAccount(keccak256(concat([key, stringToHex(`scritta-${name}`)])));
 export const deployer = privateKeyToAccount(key);
 export const companies = NAMES.map((name) => derived(`company-${name}`));
+export const BOND = 100_000_000_000_000n; // 0.0001 tBNB, the same for every company of a cycle
+/** Eight companies for the scale run: A to D, and four more. */
+export const eight = [...companies, ...["E", "F", "G", "H"].map((name) => derived(`company-${name}`))];
 export const auditor = derived("auditor"); // only reads, so it never needs gas
 
 export const expect = (condition, message) => {
@@ -95,9 +98,9 @@ export async function createRunner(record) {
   }
 
   /** Tops every company up from the deployer, so a run never stops halfway for lack of gas. */
-  const fundGas = () => Promise.all(companies.map(async (company, i) => {
-    const missing = gasPrice * BigInt(env.COMPANY_GAS_BUDGET ?? 12_000_000) - (await publicClient.getBalance({ address: company.address }));
-    if (missing > 0n) await send(`gas for ${NAMES[i]}`, deployer, { to: company.address, value: missing });
+  const fundGas = (group = companies, budget = 12_000_000) => Promise.all(group.map(async (company, i) => {
+    const missing = gasPrice * BigInt(env.COMPANY_GAS_BUDGET ?? budget) + 2n * BOND - (await publicClient.getBalance({ address: company.address }));
+    if (missing > 0n) await send(`gas for ${"ABCDEFGH"[i]}`, deployer, { to: company.address, value: missing });
   }));
 
   return { gasPrice, send, patiently, fundGas };

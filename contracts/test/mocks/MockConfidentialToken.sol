@@ -53,7 +53,7 @@ contract MockConfidentialToken is ZamaBscConfig, IERC7984Minimal {
         FHE.allowThis(moved);
     }
 
-    function _credit(address to, euint64 amount) private {
+    function _credit(address to, euint64 amount) internal {
         euint64 balance = FHE.add(_balances[to], amount);
         FHE.allowThis(balance);
         FHE.allow(balance, to);

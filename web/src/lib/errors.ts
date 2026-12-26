@@ -30,6 +30,8 @@ const MESSAGES: Record<string, string> = {
   TooManyProposals: "This account filed too many entries in this cycle.",
 };
 
+const UNREACHABLE = { name: "Unreachable", message: "Could not reach BSC Testnet right now. Check your connection and tap Try again." };
+const NETWORK_ERRORS = new Set(["HttpRequestError", "TimeoutError", "LimitExceededRpcError"]);
 const OFFLINE = { name: "Offline", message: "You seem to be offline. Check your connection, then try again." };
 
 export function explainContractError(error: unknown): { name: string; message: string } {
@@ -64,6 +66,7 @@ export function explainContractError(error: unknown): { name: string; message: s
     if (/insufficient funds|exceeds the balance/i.test(error.message)) {
       return { name: "NoGas", message: "This account needs a little test BNB (tBNB) for gas." };
     }
+    if (error.walk((e) => NETWORK_ERRORS.has((e as Error).name))) return UNREACHABLE;
   }
   return { name: failure?.name ?? "Error", message: failure?.shortMessage ?? failure?.message ?? "Something went wrong." };
 }

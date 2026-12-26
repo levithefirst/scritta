@@ -1,6 +1,6 @@
-import { createWalletClient, custom, encodeFunctionData, getAddress, http, type Address, type EIP1193Provider, type Hex, type WalletClient } from "viem";
+import { createWalletClient, custom, encodeFunctionData, getAddress, type Address, type EIP1193Provider, type Hex, type WalletClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { abi, chain, CLEARING, CUSDC, publicClient, RPC_URL, tokenAbi, USDC } from "./chain";
+import { abi, chain, CLEARING, CUSDC, publicClient, PUBLIC_RPC_URL, tokenAbi, transport, USDC } from "./chain";
 
 export interface Account {
   name: string;
@@ -31,7 +31,7 @@ export function loadPractice(): Account[] {
     return {
       name: `Practice company ${i + 1}`,
       address: account.address,
-      wallet: createWalletClient({ account, chain, transport: http(RPC_URL, { retryCount: 4 }) }),
+      wallet: createWalletClient({ account, chain, transport }),
       practice: true,
     };
   });
@@ -63,7 +63,7 @@ async function useTestnet(ethereum: EIP1193Provider) {
     if ((error as { code?: number }).code !== 4902) throw error;
     await ethereum.request({
       method: "wallet_addEthereumChain",
-      params: [{ chainId, chainName: "BNB Smart Chain Testnet", nativeCurrency: chain.nativeCurrency, rpcUrls: [RPC_URL], blockExplorerUrls: ["https://testnet.bscscan.com"] }],
+      params: [{ chainId, chainName: "BNB Smart Chain Testnet", nativeCurrency: chain.nativeCurrency, rpcUrls: [PUBLIC_RPC_URL], blockExplorerUrls: ["https://testnet.bscscan.com"] }],
     });
   }
 }

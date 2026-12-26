@@ -122,7 +122,9 @@ export function Home() {
   const netting = useRef<number>(undefined);
 
   useEffect(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), []);
-  useEffect(() => void demo.run("Reading the cycle from BSC Testnet", loadDemo).then((result) => result && setLive(result)), [demo.run]);
+  useEffect(() => void demo.run("Reading the cycle from BSC Testnet", loadDemo), [demo.run]);
+  // Every way of loading ends here, "Try again" included. An old result stays on the page while a new one loads.
+  useEffect(() => { if (demo.state.status === "done") setLive(demo.state.value); }, [demo.state]);
 
   const play = async () => {
     clearTimeout(netting.current);
@@ -135,8 +137,7 @@ export function Home() {
       setShown(at + 1);
       if (at < 3) await pause(reduced() ? 0 : BEAT);
     }
-    const result = await loaded;
-    if (result) setLive(result);
+    await loaded;
     setShown(5);
     setPlaying(false);
   };

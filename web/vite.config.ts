@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Connect, type Plugin } from "vite";
+import rpc from "./api/rpc";
 import host from "./vercel.json" with { type: "json" };
 
 // The preview server sends exactly the headers of the live host, so the content security policy and
@@ -27,8 +28,24 @@ const notFound: Plugin = {
   },
 };
 
+// The host runs api/rpc.ts as a function. The dev and preview servers call the same code.
+const answerRpc: Connect.NextHandleFunction = async (request, response, next) => {
+  if (request.url?.split("?")[0] !== "/api/rpc") return next();
+  const parts: Buffer[] = [];
+  for await (const part of request) parts.push(part as Buffer);
+  const body = request.method === "POST" ? Buffer.concat(parts) : undefined;
+  const answer = await rpc.fetch(new Request("http://localhost/api/rpc", { method: request.method, body }));
+  response.writeHead(answer.status, { ...headers, ...Object.fromEntries(answer.headers) });
+  response.end(await answer.text());
+};
+const localRpc: Plugin = {
+  name: "local-rpc",
+  configureServer: (server) => void server.middlewares.use(answerRpc),
+  configurePreviewServer: (server) => void server.middlewares.use(answerRpc),
+};
+
 export default defineConfig({
-  plugins: [react(), notFound],
+  plugins: [react(), localRpc, notFound],
   server: { headers: threads, fs: { allow: [".."] } },
   preview: { headers },
   worker: { format: "es" },

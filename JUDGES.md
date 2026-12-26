@@ -193,6 +193,20 @@ script. The deposit in it can be taken back from 28 Dec 2026, 22:43 UTC.
 The first version, [`0xb325...1c6f`](https://testnet.bscscan.com/address/0xb3255465e4a4fdb13e2eed8fdd087a4850a51c6f), ran 4 cycles
 on 24 Dec 2026. It let the operator close early and allowed 3 companies, so it was replaced.
 
+## Outside Tester Verification
+
+Novixx, who is not part of this project, tested [scritta.vercel.app](https://scritta.vercel.app) on 26 Dec 2026 with an Android phone on 4G.
+
+| Part | Result |
+| --- | --- |
+| 5-second test: what does it do? | Passed. Answer: "Cancels debts so that payments can be easier" |
+| 4-company loop calculator | Passed |
+| Live reads: the clearing receipt, "See what a competitor sees on BscScan" and "Try a fake debt" | All 3 failed with "HTTP request failed." The page called one third-party node directly and had no other way to the chain |
+
+**Fix shipped:** the page now asks its own address first, [`/api/rpc`](web/api/rpc.ts), which tries several BSC Testnet nodes in turn. If that
+fails, the page calls [two public nodes](web/src/lib/chain.ts) directly. Batches are half as large, and a failed read says what to do next. Our own checks pass
+on the live site. The tester has not repeated the test yet.
+
 ## ScrittaNetting, the reusable library
 
 [ScrittaNetting.sol](contracts/src/ScrittaNetting.sol) gives any contract confidential multilateral
@@ -276,6 +290,6 @@ The [threat model](README.md#threat-model) is in the README.
 - No mainnet deployment, no real funds and no external audit.
 - cUSDCMock is a test token without value.
 - We do not hide which companies take part. Confidentiality also relies on Zama's coprocessors and KMS nodes working as documented.
-- No outside tester has used it yet.
+- One outside tester has used it so far, before the fix described in Outside Tester Verification above.
 
 Our own scoring is in [docs/self-score.md](docs/self-score.md).

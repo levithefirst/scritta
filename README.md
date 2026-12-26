@@ -169,11 +169,13 @@ pnpm web                             # builds and serves http://localhost:4173
   alone, your wallet can create practice companies whose keys stay in your browser.
 - `/judges` renders [JUDGES.md](JUDGES.md).
 
-It is a static site with no server and no secret in it. Hosts must send the headers in `web/vercel.json`:
+It is a static site plus one small function without secrets, `web/api/rpc.ts`, which passes reads and signed transactions
+on to public BSC Testnet nodes. `pnpm web` runs it too. Hosts must send the headers in `web/vercel.json`:
 two let the browser encrypt with several threads, the others are a content security policy and its helpers.
 `pnpm web` sends the same ones.
 
 `web/e2e/workspace.cjs` plays a whole live cycle through the page. It needs Playwright and a funded testnet key. `web/e2e/sandbox.cjs` checks the calculator on the home page and needs only Playwright.
+`node web/e2e/rpc.mjs` checks the function against made-up nodes.
 
 ## Threat model
 
@@ -252,6 +254,20 @@ several cycles.
 | Independent audit | Open, needed before any real money |
 | Monitoring of Zama's relayer and KMS | [Runbook](docs/runbook.md) written: what to watch, how to spot a stall, how to leave without them. No alarm runs yet |
 
+## Outside Tester Verification
+
+Novixx, who is not part of this project, tested [scritta.vercel.app](https://scritta.vercel.app) on 26 Dec 2026 with an Android phone on 4G.
+
+| Part | Result |
+| --- | --- |
+| 5-second test: what does it do? | Passed. Answer: "Cancels debts so that payments can be easier" |
+| 4-company loop calculator | Passed |
+| Live reads: the clearing receipt, "See what a competitor sees on BscScan" and "Try a fake debt" | All 3 failed with "HTTP request failed." The page called one third-party node directly and had no other way to the chain |
+
+**Fix shipped:** the page now asks its own address first, [`/api/rpc`](web/api/rpc.ts), which tries several BSC Testnet nodes in turn. If that
+fails, the page calls [two public nodes](web/src/lib/chain.ts) directly. Batches are half as large, and a failed read says what to do next. Our own checks pass
+on the live site. The tester has not repeated the test yet.
+
 ## Pre-existing work
 
 - All code in this repository was written for this hackathon, starting 24 Dec 2026. No code comes from an earlier project.
@@ -263,7 +279,7 @@ several cycles.
 - No mainnet deployment, no real funds and no external audit.
 - cUSDCMock is a test token without value.
 - We do not hide which companies take part. Confidentiality also relies on Zama's coprocessors and KMS nodes working as documented.
-- No outside tester has used it yet.
+- One outside tester has used it so far, before the fix described in [Outside Tester Verification](#outside-tester-verification).
 
 ## License
 

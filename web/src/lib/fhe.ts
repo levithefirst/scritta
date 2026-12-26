@@ -3,9 +3,9 @@ import { memoryStorage, ZamaSDK } from "@zama-fhe/sdk";
 import { bscTestnet as fheBscTestnet } from "@zama-fhe/sdk/chains";
 import { createConfig } from "@zama-fhe/sdk/viem";
 import { web } from "@zama-fhe/sdk/web";
-import { createWalletClient, http, type Address, type EIP1193Provider, type Hex, type WalletClient } from "viem";
+import { createWalletClient, type Address, type EIP1193Provider, type Hex, type WalletClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { chain, CLEARING, publicClient, RPC_URL } from "./chain";
+import { chain, CLEARING, publicClient, RPC_URL, transport } from "./chain";
 import { PUBLIC_DECRYPT_BUDGET_MS, USER_DECRYPT_BUDGET_MS, withRetry } from "./retry";
 
 type EncryptionKey = NonNullable<NonNullable<Parameters<typeof web>[0]>["fheEncryptionKey"]>;
@@ -27,7 +27,7 @@ function build(walletClient: WalletClient, ethereum?: EIP1193Provider, fheEncryp
 
 // Reads that need no identity use a key made for this page view. It never holds funds.
 const anonymous = build(
-  createWalletClient({ account: privateKeyToAccount(generatePrivateKey()), chain, transport: http(RPC_URL) }),
+  createWalletClient({ account: privateKeyToAccount(generatePrivateKey()), chain, transport }),
 );
 
 let keyBytes: Promise<EncryptionKey> | undefined;

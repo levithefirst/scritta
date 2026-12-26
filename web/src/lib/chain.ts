@@ -1,11 +1,13 @@
-import { createPublicClient, http, parseAbi, type Abi, type Address, type Hex } from "viem";
+import { createPublicClient, fallback, http, parseAbi, type Abi, type Address, type Hex } from "viem";
 import { bscTestnet } from "viem/chains";
 import clearingAbi from "../../../contracts/abi/ScrittaClearing.json";
 import gate from "../../../docs/live-gate.json";
 
 // BSC Testnet is the only chain in this app. There is no mainnet configuration anywhere.
 export const chain = bscTestnet;
-export const RPC_URL = "https://bsc-testnet-rpc.publicnode.com";
+/** This site's own way to the chain (web/api/rpc.ts). It tries several public nodes, and no other host has to be reachable. */
+export const RPC_URL = `${location.origin}/api/rpc`;
+export const PUBLIC_RPC_URL = "https://bsc-testnet-rpc.publicnode.com";
 export const EXPLORER = "https://testnet.bscscan.com";
 export const CLEARING = gate.clearing as Address;
 export const CUSDC: Address = "0xbD875FBC6048461f703691793049Da082CeF9e78";
@@ -20,11 +22,21 @@ export const tokenAbi = parseAbi([
   "function confidentialBalanceOf(address account) view returns (bytes32)",
 ]);
 
+/** Our own address first, then public nodes directly. Small batches, because phones and public nodes choke on large ones. */
+export const transport = fallback(
+  [
+    http(RPC_URL, { batch: { batchSize: 10 }, timeout: 15_000 }),
+    http(PUBLIC_RPC_URL, { batch: { batchSize: 10 }, timeout: 8_000 }),
+    http("https://bsc-testnet-dataseed.bnbchain.org", { batch: { batchSize: 10 }, timeout: 8_000 }),
+  ],
+  { retryCount: 1 },
+);
+
 export const publicClient = createPublicClient({
   chain,
   pollingInterval: 1000,
   batch: { multicall: false },
-  transport: http(RPC_URL, { batch: { batchSize: 20 }, retryCount: 4, timeout: 20_000 }),
+  transport,
 });
 
 export const ZERO: Hex = `0x${"0".repeat(64)}`;

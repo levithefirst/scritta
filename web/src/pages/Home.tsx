@@ -13,12 +13,12 @@ import { fhe } from "../lib/preload";
 const STEPS: { title: string; see: string; links: [string, string][] }[] = [
   {
     title: "Each company enters what it owes",
-    see: "Amounts are locked in the browser before they leave it. The demo has 6 entries with 120,000 owed in total.",
+    see: "Amounts are locked in the browser before they leave it. The demo has 6 pairs (8 obligations) with 120,000 owed in total.",
     links: [["A files its pair with B", "An entry"]],
   },
   {
     title: "The other side confirms",
-    see: "A debt counts only when both sides state the same number. All 6 entries matched.",
+    see: "A debt counts only when both sides state the same number. All 6 pairs (8 obligations) matched.",
     links: [["B confirms its pair with A", "A confirmation"], ["open 6 match bits with KMS proof", "The signed result"]],
   },
   {
@@ -157,11 +157,12 @@ export function Home() {
   return (
     <>
       <section className="hero">
+        <p className="eyebrow">Public Settlement, Private Books</p>
         <h1>Settle circular debts without exposing who owed whom.</h1>
         <p className="lead">When companies owe each other in a circle, most of it cancels out. Pay only the rest, and keep it private.</p>
         <div className="actions">
           <button type="button" className="button primary" onClick={() => void play()} disabled={playing}>Run the 4-company demo</button>
-          <a className="button" href="/app">Open the workspace</a>
+          <a className="button" href="#competitor">See what a competitor sees on BscScan</a>
         </div>
         <p className="small-text">No wallet needed. Replays live cycle {RUN.cycleId} on public testnet.</p>
         <ClearingDesk ref={figure} view={view} stage={stage} handles={live?.handles} done={shown > 4}

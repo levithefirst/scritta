@@ -29,6 +29,21 @@
       "kmsProofHash": "0x86f74c43e819121abd936b01bee95b05dd430d4a07e0376f353508539ab00300",
       "receiptTx": "0x75a00bc0e773cc6e59c07c0cf951656146ddde6845432da94791aa34ec7bd5a2",
       "settlementTx": "0x6f997f86413ffeb2ab5abde8d795fc5a1ef5af66bf551fc79f686c7e20c2e8d8"
+    },
+    {
+      "cycleId": 7,
+      "contract": "0x5925ea24eeea5132418286bf679dc37d17738656",
+      "chainId": 97,
+      "companies": 8,
+      "how": "Eight companies and all 28 pairs, sent by a script.",
+      "settledAt": "2026-12-26T00:36:30.000Z",
+      "gross": "8700000000",
+      "cancelled": "8000000000",
+      "net": "700000000",
+      "kmsSignatures": 7,
+      "kmsProofHash": "0x8ec969fc53d27f3d9839fbdd56405bce327eb22b001da8475642763f2d7557d4",
+      "receiptTx": "0xd41c1132e125638aa39aadf173543d51a2d0e00cabebf66ccc34dc600d8f9fef",
+      "settlementTx": "0xd47284310dbfd0859770354724f614a3a151119aeba303d0e259ebb20d983e3d"
     }
   ]
 }

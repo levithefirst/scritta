@@ -11,7 +11,7 @@ About 2 minutes, no wallet needed.
 
 | Time | Do | See |
 | --- | --- | --- |
-| 0:00 | Open the [start page](https://scritta.vercel.app/) and click "Run the 4-company demo" | 4 companies, 8 hidden obligations, 120,000 owed in total, then 105,000 cancelled (87.5% saved) and 15,000 settled |
+| 0:00 | Open the [start page](https://scritta.vercel.app/) and click "Run the 4-company demo" | 4 companies, 6 pairs (8 obligations) with hidden amounts, 120,000 owed in total, then 105,000 cancelled (87.5% saved) and 15,000 settled |
 | 0:30 | Click "Ask Zama to check the totals" on the receipt | Zama's key network decrypts the three totals again, live |
 | 0:50 | Go to [the competitor check](https://scritta.vercel.app/#competitor) and click "See what a competitor sees on BscScan" | Your browser downloads the transactions and finds 0 obligation amounts |
 | 1:20 | Go to [the fake debt](https://scritta.vercel.app/#fake-debt) and click "Try a fake debt" | The live contract refuses a debt the other side never confirmed |

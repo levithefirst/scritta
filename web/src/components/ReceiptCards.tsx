@@ -34,7 +34,7 @@ export function ReceiptCards() {
     <section className="band" id="receipts">
       <div className="editorial">
         <h2>Receipts you can keep</h2>
-        <p className="lead">Two real cycles, each with its three public totals and the proof to check them. No receipt says who owed whom, because nobody outside knows.</p>
+        <p className="lead">Three real cycles, each with its three public totals and the proof to check them. No receipt says who owed whom, because nobody outside knows.</p>
       </div>
       <div className="receipts-table">
         <ReflowTable label="Clearing receipts" head={HEAD} rows={rows} />

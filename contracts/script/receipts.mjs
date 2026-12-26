@@ -10,6 +10,7 @@ import { assertTestnet, publicClient } from "./stack.mjs";
 
 const HOW = {
   1: "The 4-company demo, sent by a script.",
+  7: "Eight companies and all 28 pairs, sent by a script.",
   default: "Played through the workspace page by our browser test.",
 };
 const docs = new URL("../../docs/", import.meta.url);

@@ -20,7 +20,7 @@ const Company = ({ i }: { i: number }) => <span><span className="long-name">Comp
 /** One amount of one entry: a sealed code for outsiders, the number for the two companies. */
 const Amount = ({ handle, value }: { handle?: string; value: number }) => (
   <td>
-    <span className="sealed"><LockSimple size={13} weight="bold" aria-hidden /><span className="long-name">Encrypted</span> <code>{handle ? `${handle.slice(0, 6)}...` : "0x....."}</code></span>
+    <span className="sealed"><LockSimple size={13} weight="bold" aria-hidden /><span className="sr-only">Encrypted </span><code>{handle ? `${handle.slice(0, 6)}...` : "0x....."}</code></span>
     <span className="clear">{show(value)}</span>
   </td>
 );
@@ -37,6 +37,8 @@ export function ClearingDesk({ view, stage, handles, onView, onStage, done, ref 
   const netted = view === "group" && stage >= 2;
   const { gross, cancelled, net, saved, positions } = RESULT;
   const before = view === "group" && stage < 2;
+  // Outsiders see codes, so the column names say what they hide. Phones have no room for the word.
+  const sealed = view === "outside" && <span className="long-name">, encrypted</span>;
   return (
     <figure className="bezel" ref={ref} aria-label="The clearing desk of the 4-company demo">
       <div className="frame desk">
@@ -49,8 +51,8 @@ export function ClearingDesk({ view, stage, handles, onView, onStage, done, ref 
         </div>
         <div className="desk-body">
           <div className={`desk-main ${view} ${netted ? "netted" : ""}`}>
-            <table className="ledger obligations" aria-label="The 6 bilateral obligations of the demo">
-              <thead><tr><th scope="col"><span className="long-name">Bilateral obligation</span><span className="short-name">Pair</span></th><th scope="col">Payable</th><th scope="col">Receivable</th><th scope="col" className="state">Status</th></tr></thead>
+            <table className="ledger obligations" aria-label="The 6 bilateral pairs (8 obligations) of the demo">
+              <thead><tr><th scope="col"><span className="long-name">Bilateral pair</span><span className="short-name">Pair</span></th><th scope="col">Payable{sealed}</th><th scope="col">Receivable{sealed}</th><th scope="col" className="state">Status</th></tr></thead>
               <tbody>
                 {PAIRS.map(([x, y, xOwes, yOwes], i) => {
                   // The chain stores each pair in address order, so find which code belongs to which side.
@@ -96,7 +98,7 @@ export function ClearingDesk({ view, stage, handles, onView, onStage, done, ref 
             ? <span>Real codes from the public chain. A stranger sees which pairs filed and the three totals, never an amount or who owes whom.</span>
             : <span>Opened up for this demo. In a real cycle each company sees only its own lines.</span>}
           {view === "group" && stage !== 1 && (
-            <button type="button" className="link" onClick={() => onStage(netted ? 0 : 3)}>{netted ? "Show the 6 obligations" : "Show the net positions"}</button>
+            <button type="button" className="link" onClick={() => onStage(netted ? 0 : 3)}>{netted ? "Show the 6 pairs" : "Show the net positions"}</button>
           )}
           {view === "group" && done && netted && <a href="#receipt">See the receipt</a>}
         </figcaption>

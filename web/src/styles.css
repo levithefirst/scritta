@@ -108,6 +108,7 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 /* Hero */
 .hero { display: grid; justify-items: center; gap: 1.25rem; padding: clamp(1.75rem, 3vw, 2.75rem) var(--side) calc(var(--air) * 0.4); text-align: center; }
 .hero .lead { max-width: 52ch; }
+.eyebrow { max-width: none; margin-bottom: -0.35rem; font-size: 0.875rem; font-weight: 500; letter-spacing: 0.02em; }
 .hero .actions { justify-content: center; margin-top: 0.35rem; }
 .bezel { position: relative; width: 100%; max-width: 1096px; margin: clamp(1rem, 2vw, 1.6rem) 0 0; padding: 8px; border-radius: 24px; background: var(--surface-subtle); text-align: left; }
 .bezel::before { content: ""; position: absolute; z-index: -1; inset: -56px -120px -72px; background: radial-gradient(circle, var(--edge) 0.8px, transparent 1.1px) 0 0 / 22px 22px; opacity: 0.35; mask-image: radial-gradient(closest-side, #000 55%, transparent); }
@@ -116,7 +117,7 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 /* The desk: a bar, a ledger and a summary. The calculator uses the same parts. */
 .frame-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.75rem 1rem; border-bottom: var(--rule); }
 .desk-body { display: grid; }
-.desk-main { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.desk-main { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-x: auto; }
 .short-name { display: none; }
 .desk-main > table { grid-area: 1 / 1; }
 .desk figcaption, .frame-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; max-width: none; padding: 0.8rem 1.25rem; border-top: var(--rule); color: var(--muted); font-size: 0.875rem; }
@@ -344,13 +345,14 @@ main:has(> .note:only-child) { min-height: 100vh; }
   .editorial, .proof { grid-template-columns: 1fr 1fr; }
   .how { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
   .sticky { position: sticky; top: 2rem; align-self: start; }
-  .hero .desk-body, .dossier-facts { grid-template-columns: minmax(0, 1fr) 320px; }
-  .hero .summary, .dossier-facts .summary { border-top: 0; border-left: var(--rule); }
+  .dossier-facts { grid-template-columns: minmax(0, 1fr) 320px; }
+  .dossier-facts .summary { border-top: 0; border-left: var(--rule); }
   .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 1.5rem; }
 }
 @media (min-width: 1100px) {
+  .hero .desk-body { grid-template-columns: minmax(0, 1fr) 320px; }
   .band .desk-body { grid-template-columns: minmax(0, 1fr) 340px; }
-  .band .summary { border-top: 0; border-left: var(--rule); }
+  .hero .summary, .band .summary { border-top: 0; border-left: var(--rule); }
   .books tr > :first-child { width: 10rem; }
   .books .who { display: inline; margin-left: 0.35rem; color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
   .books .sum { display: table-cell; width: 8.2rem; padding-right: 1.25rem; color: var(--muted); font-size: 0.9375rem; }

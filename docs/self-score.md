@@ -1,14 +1,26 @@
 # Internal self-score
 
-26 Dec 2026, after the Round 3 fixes. This is our own opinion, not a judge's. Target: every row 9.5 or more.
-No row is there yet, and what is missing now mostly needs people outside this project.
+Final Judging Round 4. This is our own internal review in four roles, not a score from the hackathon's judges.
 
-| Zama criterion | Before | Now | What changed | What is still missing |
-| --- | --- | --- | --- | --- |
-| Use case | 8.8 | 9.1 | Anyone can net their own 4-company loop in the browser. A dated, sourced case shows what open positions cost on-chain | An outside company or DAO confirming the pain |
-| Confidentiality design | 9.3 | 9.4 | A one-bit proof replaces opening a net, zero-padding is on by default, a permanent grant needs a second yes, every new public bit is in the matrix | An outside review. Which companies take part stays visible |
-| Functionality | 9.0 | 9.3 | Bond, threshold proof and an 8-company batched run are live, next to the full cycle and every exit. An outside tester confirmed the 3 live reads on a phone on 4G: PASS | An outside group playing a whole cycle |
-| UX | 8.7 | 9.1 | Stage bar with a clock and "who sees what" for every wait, retries without a click, receipts as PNG and JSON, a real 404. An outside tester found the live reads failing on 4G, and the retest after the fix passed | More outside testers, on other phones |
-| Mainnet readiness | 8.7 | 9.2 | 82 tests (78 local + 4 fork), the bond, a guarded mainnet switch tested against the real 18-decimal tokens, a monitoring runbook | Verified source on BscScan (held until submit day), an independent audit, alarms that run on their own |
+**Weighted median: 9.48 / 10**
+
+| Role | Score |
+| --- | --- |
+| Promptah | 9.355 |
+| Sensei | 9.62 |
+| Tester | 9.36 |
+| Rival | 9.60 |
+
+- Proof Sheet: 10 PASS, 2 GATED until submit day (P7 and P11), 0 FAIL.
+- Blockers found: 0 at runtime, 0 in the contracts, 0 in security. This is not an external audit.
+- Target: every criterion 9.5 or more. Use case and Functionality are there. The other three are not yet.
+
+| Zama criterion | Before Round 3 | After Round 3 | Round 4 median | What changed | What is still missing |
+| --- | --- | --- | --- | --- | --- |
+| Use case | 8.8 | 9.1 | 9.50 | Anyone can net their own 4-company loop in the browser. A dated, sourced case shows what open positions cost on-chain | An outside company or DAO confirming the pain |
+| Confidentiality design | 9.3 | 9.4 | 9.46 | A one-bit proof replaces opening a net, zero-padding is on by default, a permanent grant needs a second yes, every new public bit is in the matrix | An outside review. Which companies take part stays visible |
+| Functionality | 9.0 | 9.3 | 9.59 | Bond, threshold proof and an 8-company batched run are live, next to the full cycle and every exit. Our outside tester, Osin (@Sele122 on GitHub), confirmed the 3 live reads on a phone on 4G: PASS | An outside group playing a whole cycle |
+| User experience | 8.7 | 9.1 | 9.48 | Stage bar with a clock and "who sees what" for every wait, retries without a click, receipts as PNG and JSON, a real 404. Osin found the live reads failing on 4G, and the retest after the fix passed | More outside testers, on other phones |
+| Mainnet readiness | 8.7 | 9.2 | 9.43 | 82 tests (78 local + 4 fork), the bond, a guarded mainnet switch tested against the real 18-decimal tokens, a monitoring runbook | Verified source on BscScan (held until submit day), an independent audit, alarms that run on their own |
 
 Not ready to submit: no video, no X thread.

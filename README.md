@@ -1,5 +1,5 @@
 # Scritta
-"Public Settlement, Private Books". Settle what you owe each other without showing who owed whom.
+"Public Settlement, Private Books". Settle circular debts without exposing who owed whom.
 Live app: https://scritta.vercel.app | Demo video (up to 3 min): not recorded yet | Judges page: https://scritta.vercel.app/judges
 Built for the BNB Chain Privacy Hackathon, Zama: Confidential Onchain Finance track. Live on BSC Testnet (Chain 97).
 ## Judging Quick Start (about 2 minutes, no wallet needed)
@@ -256,7 +256,7 @@ several cycles.
 
 ## Outside Tester Verification
 
-Novixx, who is not part of this project, tested [scritta.vercel.app](https://scritta.vercel.app) on 26 Dec 2026 with an Android phone on 4G.
+Osin (@Sele122 on GitHub), who is not part of this project, tested [scritta.vercel.app](https://scritta.vercel.app) on 26 Dec 2026 with an Android phone on 4G.
 
 | Part | First test | Retest, 12:02 PM WAT, same phone on 4G |
 | --- | --- | --- |
@@ -266,7 +266,7 @@ Novixx, who is not part of this project, tested [scritta.vercel.app](https://scr
 
 **Fix shipped:** the page now asks its own address first, [`/api/rpc`](web/api/rpc.ts), which tries several BSC Testnet nodes in turn. If that
 fails, the page calls [two public nodes](web/src/lib/chain.ts) directly. Batches are half as large, and a failed read says what to do next. The retest ran
-after this fix (commit `cd70ee8`) was live. The tester agreed to be credited as Novixx.
+after this fix (commit `cd70ee8`) was live. The tester agreed to be credited as Osin (@Sele122 on GitHub).
 
 ## Pre-existing work
 

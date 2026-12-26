@@ -1,6 +1,6 @@
 # Scritta for judges
 
-"Public Settlement, Private Books". Settle what you owe each other without showing who owed whom.
+"Public Settlement, Private Books". Settle circular debts without exposing who owed whom.
 
 Contracts live on BSC Testnet (Chain 97) at [`0x5925...8656`](https://testnet.bscscan.com/address/0x5925ea24eeea5132418286bf679dc37d17738656). [Day-1 gate passed](docs/day1-gate.md).
 Live app: [scritta.vercel.app](https://scritta.vercel.app). Judges page: [scritta.vercel.app/judges](https://scritta.vercel.app/judges).
@@ -195,7 +195,7 @@ on 24 Dec 2026. It let the operator close early and allowed 3 companies, so it w
 
 ## Outside Tester Verification
 
-Novixx, who is not part of this project, tested [scritta.vercel.app](https://scritta.vercel.app) on 26 Dec 2026 with an Android phone on 4G.
+Osin (@Sele122 on GitHub), who is not part of this project, tested [scritta.vercel.app](https://scritta.vercel.app) on 26 Dec 2026 with an Android phone on 4G.
 
 | Part | First test | Retest, 12:02 PM WAT, same phone on 4G |
 | --- | --- | --- |
@@ -205,7 +205,7 @@ Novixx, who is not part of this project, tested [scritta.vercel.app](https://scr
 
 **Fix shipped:** the page now asks its own address first, [`/api/rpc`](web/api/rpc.ts), which tries several BSC Testnet nodes in turn. If that
 fails, the page calls [two public nodes](web/src/lib/chain.ts) directly. Batches are half as large, and a failed read says what to do next. The retest ran
-after this fix (commit `cd70ee8`) was live. The tester agreed to be credited as Novixx.
+after this fix (commit `cd70ee8`) was live. The tester agreed to be credited as Osin (@Sele122 on GitHub).
 
 ## ScrittaNetting, the reusable library
 

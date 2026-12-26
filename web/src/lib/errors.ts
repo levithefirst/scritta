@@ -21,6 +21,12 @@ const MESSAGES: Record<string, string> = {
   AlreadyReady: "This company already said it is ready.",
   TotalsSealed: "The totals of this cycle are sealed. Nobody can open them.",
   InvalidAuditor: "Enter the auditor's address.",
+  WrongBond: "The bond sent does not match this cycle's bond.",
+  NoBond: "This account has no bond in the contract.",
+  BondLost: "This company deposited too little, so its bond went to the others.",
+  BondTransferFailed: "The bond could not be sent to this account.",
+  ShortfallNotOpen: "There is no open question about who deposited too little.",
+  NoCapProof: "This proof was already recorded, or nobody asked for it.",
   TooManyProposals: "This account filed too many entries in this cycle.",
 };
 

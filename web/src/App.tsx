@@ -2,7 +2,7 @@ import { CircleNotch, Moon, Sun } from "@phosphor-icons/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { External, Mark } from "./components/ui";
 import { addressUrl, CLEARING } from "./lib/chain";
-import { preloadEncryption, useKeyState } from "./lib/preload";
+import { preloadEncryption, preloadWhenIdle, useKeyState } from "./lib/preload";
 import { Home, RunRecord } from "./pages/Home";
 
 const Judges = lazy(() => import("./pages/Judges").then((m) => ({ default: m.Judges })));
@@ -36,10 +36,7 @@ export function App() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
   useEffect(() => {
     document.title = TITLES[path] ?? "Page not found, Scritta";
-    // As soon as the page is painted, so the first encryption does not wait for the download.
-    const start = () => void preloadEncryption();
-    if (document.readyState === "complete") start();
-    else addEventListener("load", start, { once: true });
+    preloadWhenIdle();
   }, [path]);
 
   return (

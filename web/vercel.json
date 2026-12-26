@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/((?!assets/|.*\\..*).*)", "destination": "/index.html" }
+    { "source": "/:page(app|judges)", "destination": "/index.html" }
   ],
   "headers": [
     {

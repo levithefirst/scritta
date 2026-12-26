@@ -12,11 +12,35 @@ export interface Sealed {
 }
 
 export interface Step {
-  kind: "file" | "confirm" | "match" | "pad" | "deposit" | "advance";
+  kind: "file" | "confirm" | "match" | "pad" | "deposit" | "advance" | "prove";
   cycle: string;
   account: Address;
   other?: Address;
   entry?: number;
+  cap?: string; // the public limit of a threshold proof, in token units
+}
+
+/** What the acting company can see at each stage, and what the rest of the world sees. */
+export function whoSees(kind: Step["kind"], stage: Stage): { you: string; others: string } {
+  if (kind === "advance") {
+    return [
+      { you: "The state of the cycle.", others: "The state of the cycle. No amounts." },
+      { you: "The state of the cycle, and your own net once netting is done.", others: "That a step ran. The books stay encrypted." },
+      { you: "The answer to the one question the contract asked.", others: "The same answer: were all deposits enough, or the three group totals. Never who, never a pair." },
+      { you: "Your own payout, once you decrypt your balance.", others: "One encrypted transfer to every company. They look alike." },
+    ][stage]!;
+  }
+  if (kind === "prove") {
+    return {
+      you: "Your exact net, as before.",
+      others: stage < 2 ? "The limit you chose, and that a proof was asked for." : "One bit: at most your limit, yes or no. Never your net.",
+    };
+  }
+  if (stage === 0) return { you: "Your numbers, in this tab only.", others: "Nothing yet." };
+  if (stage === 2) return { you: "Whether both sides entered the same numbers.", others: "The same one bit: match or no match. Not which number differed." };
+  if (kind === "deposit") return { you: "Your own deposit.", others: "That you deposited, as every company does. Not how much." };
+  if (kind === "pad") return { you: "That these entries are zero.", others: "That these pairs filed. An encrypted zero looks like any amount." };
+  return { you: "Your two numbers.", others: "That this pair filed an entry. No amount, no direction." };
 }
 
 export interface Saved extends Step {

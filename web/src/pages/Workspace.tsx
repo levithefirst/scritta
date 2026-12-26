@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { getAddress, isAddress, parseEther, parseEventLogs, zeroAddress, type Address, type Hex } from "viem";
+import { formatEther, getAddress, isAddress, parseEther, parseEventLogs, zeroAddress, type Address, type Hex } from "viem";
 import { InFlight } from "../components/InFlight";
 import { AsyncNote, Mark, Origin, Tx, useAsync } from "../components/ui";
 import { addPractice, callClearing, connectWallet, getTestMoney, loadPractice, sendGas, type Account } from "../lib/accounts";
-import { abi, CLEARING, CUSDC, ENTRY_STATUS, parseUsdc, PHASES, publicClient, read, short, tokenAbi, usdc, ZERO, type Cycle, type Entry, type Position } from "../lib/chain";
+import { abi, CLEARING, CUSDC, ENTRY_STATUS, parseUsdc, PHASES, publicClient, read, short, tokenAbi, usdc, ZERO, type Bond, type Cycle, type Entry, type Position } from "../lib/chain";
 import { fhe, useKeyState } from "../lib/preload";
 import { loadStep, saveStep, withProof, type Saved, type Sealed, type Stage, type Step } from "../lib/progress";
 
@@ -12,6 +12,7 @@ const STATUS = { Proposed: 1, AwaitingMatch: 2, Confirmed: 3 };
 const TRACK: [string, number[]][] = [["Enter", [1]], ["Net", [2]], ["Deposit", [3]], ["Check", [4]], ["Settle", [5]]];
 const TEST_MONEY = 100_000_000_000n; // 100,000 cUSDC
 const PRACTICE_GAS = parseEther("0.0015");
+const BOND = "0.0001"; // tBNB, a suggestion that anyone can change
 const PRACTICE_COMPANIES = 3; // with your own wallet that makes the smallest cycle, 4 companies
 const CYCLE_NUMBER = /^[1-9]\d{0,17}$/;
 
@@ -21,6 +22,7 @@ interface CycleState {
   entries: Entry[];
   positions: Record<Address, Position>;
   ready: Address[];
+  bonds: Record<Address, Bond>; // empty in a cycle without a bond
 }
 
 interface AccountState {
@@ -29,15 +31,21 @@ interface AccountState {
   allowed: boolean;
 }
 
+async function readBond(id: bigint, company: Address): Promise<Bond> {
+  const [bonded, isShort, covered] = await read<[boolean, boolean, Hex]>("getBond", [id, company]);
+  return { bonded, short: isShort, covered };
+}
+
 async function loadCycle(id: bigint): Promise<CycleState> {
   const cycle = await read<Cycle>("getCycle", [id]);
   if (cycle.phase === 0) throw new Error(`Cycle ${id} does not exist.`);
-  const [entries, positions, ready] = await Promise.all([
+  const [entries, positions, ready, bonds] = await Promise.all([
     Promise.all(Array.from({ length: Number(cycle.entryCount) }, (_, i) => read<Entry>("getEntry", [id, BigInt(i)]))),
     Promise.all(cycle.participants.map(async (p) => [p, await read<Position>("getPosition", [id, p])] as const)),
     Promise.all(cycle.participants.map(async (p) => ((await read<boolean>("isReady", [id, p])) ? [p] : []))),
+    Promise.all((cycle.bond > 0n ? cycle.participants : []).map(async (p) => [p, await readBond(id, p)] as const)),
   ]);
-  return { id, cycle, entries, positions: Object.fromEntries(positions), ready: ready.flat() };
+  return { id, cycle, entries, positions: Object.fromEntries(positions), ready: ready.flat(), bonds: Object.fromEntries(bonds) };
 }
 
 async function loadAccount(address: Address): Promise<AccountState> {
@@ -103,6 +111,7 @@ function PairForm({ others, nameOf, submitLabel, fixed, busy, onSubmit }: {
 function OpenCycle({ me, accounts, busy, go, onOpened }: { me: Account; accounts: Account[]; busy: boolean; go: Go; onOpened: (id: bigint) => void }) {
   const [text, setText] = useState("");
   const [reveal, setReveal] = useState(true);
+  const [bond, setBond] = useState(BOND);
   const [problem, setProblem] = useState("");
   const practice = accounts.map((a) => a.address).join("\n");
   const submit = (event: FormEvent) => {
@@ -113,8 +122,10 @@ function OpenCycle({ me, accounts, busy, go, onOpened }: { me: Account; accounts
     const invited = [...new Set(list.map((item) => getAddress(item)))];
     if (invited.length < 4 || invited.length > 20) return setProblem("Invite 4 to 20 different companies.");
     setProblem("");
+    const wei = parseBond(bond);
+    if (wei === undefined) return setProblem("Enter the bond as a plain number of tBNB up to 1, for example 0.0001, or 0 for none.");
     go("Opening the cycle", async () => {
-      const receipt = await callClearing(me, "openCycle", [invited, 86_400, 86_400, 86_400, reveal]);
+      const receipt = await callClearing(me, "openCycle", [invited, 86_400, 86_400, 86_400, reveal, wei]);
       const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: "CycleOpened" }) as unknown as { args: { cycleId: bigint } }[];
       onOpened(event!.args.cycleId);
       return receipt.transactionHash;
@@ -133,10 +144,24 @@ function OpenCycle({ me, accounts, busy, go, onOpened }: { me: Account; accounts
       <p className="muted small-text">{reveal
         ? "Everyone will see the group's total owed, cancelled and settled. In a group of 4, two companies that share their numbers could subtract them and learn what the other two owe each other."
         : "The totals stay encrypted for good. Nobody can open them, not even the companies, so there will be no public receipt."}</p>
+      <div className="field">
+        <label htmlFor="bond">Bond every company posts when it joins (tBNB)</label>
+        <input id="bond" inputMode="decimal" autoComplete="off" value={bond} aria-describedby="bond-hint" onChange={(e) => setBond(e.target.value)} />
+      </div>
+      <p id="bond-hint" className="muted small-text">Everyone gets it back when the cycle settles or expires. If a company deposits too little, the cycle is refused and only that company loses its bond, to the others. That also makes public which company was short, never by how much. Enter 0 for no bond.</p>
       {problem && <p className="note failed" role="alert">{problem}</p>}
       <div><button className="button primary" disabled={busy}>Open a cycle</button></div>
     </form>
   );
+}
+
+/** Wei, or undefined when the text is not a plain amount up to 1 tBNB. */
+function parseBond(text: string): bigint | undefined {
+  const clean = text.trim();
+  if (clean === "") return 0n;
+  if (!/^\d(\.\d{1,18})?$/.test(clean)) return undefined;
+  const wei = parseEther(clean);
+  return wei <= parseEther("1") ? wei : undefined;
 }
 
 const netText = ([pays, receives]: [bigint, bigint], pay: string, receive: string) =>
@@ -156,6 +181,13 @@ export function Workspace() {
   const [idProblem, setIdProblem] = useState("");
   const [saved, setSaved] = useState<Saved | undefined>(loadStep);
   const [auditor, setAuditor] = useState("");
+  const [granting, setGranting] = useState<Address>(); // waits for a second, explicit yes
+  const [auditorProblem, setAuditorProblem] = useState("");
+  const [cap, setCap] = useState("");
+  const [capProblem, setCapProblem] = useState("");
+  const [proven, setProven] = useState<Record<string, [bigint, boolean][]>>({});
+  const [padding, setPadding] = useState(true);
+  const [tries, setTries] = useState(1);
   const [audited, setAudited] = useState<Address | "">("");
   const [funds, setFunds] = useState<AccountState>();
   const [nets, setNets] = useState<Record<string, [bigint, bigint]>>({});
@@ -192,6 +224,7 @@ export function Workspace() {
   const keep = (step: Saved | undefined) => { setSaved(step); saveStep(step); };
   const go: Go = (note, action, step) => {
     if (step) keep({ since: Date.now(), stage: 0, ...step });
+    setTries(1);
     void job.run(note, async (say) => {
       const hash = await action((text, stage) => {
         say(text);
@@ -204,7 +237,16 @@ export function Workspace() {
     });
   };
 
+  /** Opens public values. It asks again by itself while Zama's network is not done, and counts the tries. */
+  const openPublic = async (handles: Hex[]) => {
+    setTries(1);
+    return (await fhe()).decryptPublic(handles, setTries);
+  };
+
   const showCycle = (id: bigint | undefined) => {
+    setGranting(undefined);
+    setAuditorProblem("");
+    setCapProblem("");
     setCycleId(id);
     setState(undefined);
     setLoadProblem("");
@@ -268,7 +310,7 @@ export function Workspace() {
   const openMatches = async (ids: number[], say: Say) => {
     say("Zama's network is checking that both sides match. This can take up to 160 seconds.", 2);
     const matches = await Promise.all(ids.map(async (id) => (await read<Entry>("getEntry", [cycleId, BigInt(id)])).matched));
-    return withProof(matches, async () => (await fhe()).decryptPublic(matches), async (values, proof) => {
+    return withProof(matches, () => openPublic(matches), async (values, proof) => {
       say("Recording the signed result", 1);
       return (await callClearing(me!, "resolveMatches", [cycleId, ids.map(BigInt), values.map(Boolean), proof])).transactionHash;
     });
@@ -341,6 +383,39 @@ export function Workspace() {
     return "";
   });
 
+  /** Zeros for the pairs that owe nothing, then "ready", unless someone still has to answer an entry. */
+  const finishFiling: Action = async (say) => {
+    let hash = padding ? await zeroPad(say) : "";
+    const now = await loadCycle(cycleId!);
+    const unanswered = now.entries.some((e) => (e.low === me!.address || e.high === me!.address) && (e.status === STATUS.Proposed || e.status === STATUS.AwaitingMatch));
+    if (now.cycle.phase !== PHASE.Open || now.ready.includes(me!.address) || (padding && unanswered)) return hash;
+    say("Signalling that you are ready", 1);
+    hash = (await callClearing(me!, "signalReady", [cycleId])).transactionHash;
+    return hash;
+  };
+
+  /** One public bit: this company's net payable was at most the limit. The net itself stays encrypted. */
+  const proveCap = (limit: bigint): Action => async (say) => {
+    const ask = () => read<[Hex, boolean, boolean]>("getNetProof", [cycleId, me!.address, limit]);
+    let hash = "";
+    let [bit, opened, result] = await ask();
+    if (bit === ZERO) {
+      say("Asking the contract to compare your encrypted net with the limit", 1);
+      hash = (await callClearing(me!, "proveNetAtMost", [cycleId, limit])).transactionHash;
+      [bit, opened, result] = await ask();
+    }
+    if (!opened) {
+      say("Zama's network is opening the one-bit answer. This can take up to 160 seconds.", 2);
+      hash = await withProof([bit], () => openPublic([bit]), async ([value], proof) => {
+        result = Boolean(value);
+        say("Recording the signed answer", 3);
+        return (await callClearing(me!, "finalizeNetProof", [cycleId, me!.address, limit, result, proof])).transactionHash;
+      });
+    }
+    setProven((all) => ({ ...all, [netKey]: [...(all[netKey] ?? []).filter(([known]) => known !== limit), [limit, result]] }));
+    return hash;
+  };
+
   // Every step reads the phase again, so a stopped run continues where it left off.
   const advance: Action = async (say) => {
     let hash = "";
@@ -358,7 +433,7 @@ export function Workspace() {
         hash = (await callClearing(me!, "requestSettlement", [cycleId])).transactionHash;
       } else if (c.phase === PHASE.FundingCheck) {
         say("Zama's network is opening the one-bit funding result. This can take up to 160 seconds.", 2);
-        hash = await withProof([c.funded], async () => (await fhe()).decryptPublic([c.funded]), async (values, proof) => {
+        hash = await withProof([c.funded], () => openPublic([c.funded]), async (values, proof) => {
           say("Recording the signed result", 1);
           return (await callClearing(me!, "finalizeFunding", [cycleId, Boolean(values[0]), proof])).transactionHash;
         });
@@ -371,9 +446,16 @@ export function Workspace() {
       } else if (c.phase === PHASE.Settled && c.revealTotals && !c.totalsVerified) {
         say("Zama's network is opening the three totals for the receipt. This can take up to 160 seconds.", 2);
         const totals = [c.gross, c.cancelled, c.net] as Hex[];
-        hash = await withProof(totals, async () => (await fhe()).decryptPublic(totals), async (values, proof) => {
+        hash = await withProof(totals, () => openPublic(totals), async (values, proof) => {
           say("Recording the receipt", 3);
           return (await callClearing(me!, "verifyReceipt", [cycleId, ...values, proof])).transactionHash;
+        });
+      } else if (c.phase === PHASE.Refused && c.bond > 0n && !c.shortfallKnown && Date.now() / 1000 < c.bondRelease) {
+        say("Zama's network is opening one bit per company: did it deposit enough. This can take up to 160 seconds.", 2);
+        const covered = (await Promise.all(c.participants.map((p) => readBond(cycleId!, p)))).map((bond) => bond.covered);
+        hash = await withProof(covered, () => openPublic(covered), async (values, proof) => {
+          say("Recording the signed result", 3);
+          return (await callClearing(me!, "resolveShortfall", [cycleId, values.map(Boolean), proof])).transactionHash;
         });
       } else {
         return hash;
@@ -395,13 +477,16 @@ export function Workspace() {
       : saved.kind === "confirm" ? confirmEntry(saved.entry!, gone, saved.sealed)
       : saved.kind === "match" ? (say: Say) => openMatches([saved.entry!], say)
       : saved.kind === "deposit" ? deposit(gone, saved.sealed)
-      : saved.kind === "pad" ? zeroPad : advance;
+      : saved.kind === "pad" ? finishFiling
+      : saved.kind === "prove" ? proveCap(BigInt(saved.cap!)) : advance;
     go("Continuing", action, saved);
   };
 
   const deadlineOver = Boolean(cycle && now > (cycle.phase === PHASE.Funding ? cycle.fundDeadline : cycle.submitDeadline));
   const allReady = Boolean(cycle && cycle.readyCount === cycle.invitedCount);
   const amReady = Boolean(me && ready.includes(me.address));
+  const toPad = padding && (free.length > 0 || waitingForMe);
+  const unanswered = mine.filter(({ entry }) => entry.status === STATUS.Proposed && entry.proposer === me?.address).length;
   const pendingMatch = entries.some((entry) => entry.status === STATUS.AwaitingMatch);
   let nextStep: ReactNode = null;
   if (cycle && me) {
@@ -410,10 +495,11 @@ export function Workspace() {
         <>
           <p>Anyone can close the books once all invited companies are ready, or after the deadline. Nobody can close them earlier, not even the operator.</p>
           <div className="row">
-            {joined && cycle.phase === PHASE.Open && !deadlineOver && !amReady && <button type="button" className="button" disabled={busy || pendingMatch} onClick={() => go("Signalling that you are ready", async () => (await callClearing(me, "signalReady", [cycleId])).transactionHash)}>I have nothing left to file</button>}
+            {joined && cycle.phase === PHASE.Open && !deadlineOver && !amReady && <button type="button" className="button" disabled={busy || pendingMatch} onClick={() => go("Preparing", finishFiling, step("pad"))}>{toPad ? "Zero-pad and finish" : "I have nothing left to file"}</button>}
             <button type="button" className="button primary" disabled={busy || (cycle.phase === PHASE.Open && !allReady && !deadlineOver) || pendingMatch || cycle.participants.length < 4} onClick={() => go("Starting", advance, step("advance"))}>Close and compute the net</button>
           </div>
           {pendingMatch && <p className="muted small-text">A match check is still pending.</p>}
+          {joined && unanswered > 0 && <p className="muted small-text">{unanswered} of your {unanswered === 1 ? "entries waits" : "entries wait"} for the other side. Finish after they answer, because every answer clears your signal.</p>}
         </>
       );
     } else if (cycle.phase === PHASE.Funding || cycle.phase === PHASE.FundingCheck || cycle.phase === PHASE.Settling || (cycle.phase === PHASE.Settled && cycle.revealTotals && !cycle.totalsVerified)) {
@@ -423,16 +509,27 @@ export function Workspace() {
           <div><button type="button" className="button primary" disabled={busy || (cycle.phase === PHASE.Funding && !deadlineOver && (!isOperator || waiting.length > 0))} onClick={() => go("Starting", advance, step("advance"))}>{cycle.phase === PHASE.Settled ? "Publish the receipt totals" : "Settle the net"}</button></div>
         </>
       );
+    } else if (cycle.phase === PHASE.Refused && cycle.bond > 0n && !cycle.shortfallKnown && now < cycle.bondRelease) {
+      nextStep = (
+        <>
+          <p>The bonds wait for one answer: which company deposited too little. If nobody asks, every bond goes back after {new Date(cycle.bondRelease * 1000).toLocaleString()}.</p>
+          <div><button type="button" className="button primary" disabled={busy} onClick={() => go("Starting", advance, step("advance"))}>Find out who was short</button></div>
+        </>
+      );
     }
   }
+  const bond = me && state?.id === cycleId ? state?.bonds[me.address] : undefined;
+  const canTakeBond = Boolean(cycle && bond?.bonded && (cycle.phase === PHASE.Settled || cycle.phase === PHASE.Expired
+    || (cycle.phase === PHASE.Refused && (cycle.shortfallKnown ? !bond.short : now >= cycle.bondRelease))
+    || (cycle.phase < PHASE.Settling && now > cycle.exitTime)));
   const canExit = Boolean(cycle && deposited && !position?.paid && (cycle.phase === PHASE.Refused || cycle.phase === PHASE.Expired || (now > cycle.exitTime && cycle.phase < PHASE.Settling)));
 
   return (
     <div className="workspace">
       <h1>Workspace</h1>
-      {saved && <InFlight step={saved} running={busy} blocked={blocked} onContinue={continueStep} onForget={() => keep(undefined)} />}
+      {saved && <InFlight step={saved} running={busy} tries={tries} blocked={blocked} onContinue={continueStep} onForget={() => keep(undefined)} />}
       <div aria-live="polite">
-        <AsyncNote state={job.state} retry={job.retry} />
+        <AsyncNote state={job.state} retry={job.retry} clock={!saved} />
         {job.state.status === "done" && job.state.value && <p className="note good"><span>Done.</span> <Tx hash={job.state.value}>See the transaction</Tx></p>}
       </div>
 
@@ -506,13 +603,16 @@ export function Workspace() {
                   <div><dt>Entries confirmed</dt><dd>{String(cycle.confirmedCount)} of {String(cycle.entryCount)}</dd></div>
                   {cycle.phase === PHASE.Open && <div><dt>Ready to close</dt><dd>{cycle.readyCount} of {cycle.invitedCount}</dd></div>}
                   <div><dt>Totals after settlement</dt><dd>{cycle.revealTotals ? "public" : "sealed"}</dd></div>
+                  <div><dt>Bond per company</dt><dd>{cycle.bond > 0n ? `${formatEther(cycle.bond)} tBNB` : "none"}</dd></div>
                   {cycle.phase === PHASE.Open && <div><dt>Open until</dt><dd>{new Date(cycle.submitDeadline * 1000).toLocaleString()}</dd></div>}
                 </dl>
                 {cycle.phase === PHASE.Settled && !cycle.revealTotals && <p>The net is settled. The totals of this cycle stay encrypted for good.</p>}
                 {cycle.phase === PHASE.Refused && <p>The deposits did not cover every debt, so nothing was settled. Every company can take its deposit back.</p>}
-                {me && !joined && cycle.phase === PHASE.Open && <div><button type="button" className="button primary" disabled={busy} onClick={() => go("Joining", async () => (await callClearing(me, "join", [cycleId])).transactionHash)}>Join this cycle</button></div>}
+                {cycle.phase === PHASE.Refused && bond?.short && <p>This company deposited too little, so its bond was split among the others.</p>}
+                {me && !joined && cycle.phase === PHASE.Open && <div><button type="button" className="button primary" disabled={busy} onClick={() => go("Joining", async () => (await callClearing(me, "join", [cycleId], cycle.bond)).transactionHash)}>Join this cycle</button></div>}
                 {nextStep}
                 {canExit && <div><button type="button" className="button" disabled={busy} onClick={() => go("Returning your deposit", async () => (await callClearing(me!, "withdrawDeposit", [cycleId])).transactionHash)}>Take my deposit back</button></div>}
+                {canTakeBond && <div><button type="button" className="button" disabled={busy} onClick={() => go("Returning your bond", async () => (await callClearing(me!, "withdrawBond", [cycleId])).transactionHash)}>Take my bond back</button></div>}
               </section>
 
               {cycle.totalsVerified && (
@@ -545,6 +645,29 @@ export function Workspace() {
                 </section>
               )}
 
+              {joined && cycle.phase === PHASE.Settled && (
+                <section className="panel" aria-labelledby="cap-title">
+                  <h2 id="cap-title">Prove a limit, not your net</h2>
+                  <p>Show a bank or a partner that you had to pay at most a sum you choose in this cycle. One signed bit becomes public, yes or no. Your exact net stays encrypted.</p>
+                  <form className="form" noValidate onSubmit={(e) => {
+                    e.preventDefault();
+                    const limit = cap.trim() ? parseUsdc(cap) : undefined;
+                    if (limit === undefined) return setCapProblem("Enter the limit as a plain number, for example 1000.");
+                    if (net && net[0] > limit) return setCapProblem("Your net is above this limit, so the public answer would be no. Choose a higher limit.");
+                    setCapProblem("");
+                    go("Preparing the proof", proveCap(limit), step("prove", { cap: String(limit) }));
+                  }}>
+                    <div className="field"><label htmlFor="cap">I paid at most (cUSDC)</label><input id="cap" inputMode="decimal" autoComplete="off" value={cap} aria-invalid={Boolean(capProblem)} aria-describedby="cap-hint" onChange={(e) => { setCap(e.target.value); setCapProblem(""); }} /></div>
+                    <p id="cap-hint" className="small-text">The limit is public, and so is a no. Pick one round number well above your net, because several limits together would narrow it down.</p>
+                    {capProblem && <p className="note failed" role="alert">{capProblem}</p>}
+                    <div><button className="button" disabled={busy}>Prove this limit</button></div>
+                  </form>
+                  {(proven[netKey] ?? []).map(([limit, holds]) => (
+                    <p key={String(limit)} className="proven"><strong>{holds ? "Proven" : "Not true"}:</strong> net payable at most {usdc(limit)} cUSDC in cycle {String(cycleId)}, signed by Zama's network and recorded on-chain.</p>
+                  ))}
+                </section>
+              )}
+
               {me && cycle.phase >= PHASE.Funding && state!.positions[cycle.participants[0]!]?.netPayable !== ZERO && (
                 <section className="panel" aria-labelledby="auditor-title">
                   <h2 id="auditor-title">Auditor view</h2>
@@ -552,15 +675,27 @@ export function Workspace() {
                     <form className="form" noValidate onSubmit={(e) => {
                       e.preventDefault();
                       const to = auditor.trim();
-                      go("Granting the auditor view", async () => {
-                        if (!isAddress(to) || getAddress(to) === zeroAddress) throw new Error("Enter the auditor's address, 0x followed by 40 characters.");
-                        return (await callClearing(me, "grantAuditorView", [cycleId, getAddress(to)])).transactionHash;
-                      });
+                      const valid = isAddress(to) && getAddress(to) !== zeroAddress;
+                      setAuditorProblem(valid ? "" : "Enter the auditor's address, 0x followed by 40 characters.");
+                      setGranting(valid ? getAddress(to) : undefined);
                     }}>
-                      <p>Let one auditor read your own net in this cycle. They see no entry, no gross sum and no other company.</p>
-                      <div className="field"><label htmlFor="auditor">Auditor's address</label><input id="auditor" value={auditor} autoComplete="off" spellCheck={false} placeholder="0x..." onChange={(e) => setAuditor(e.target.value)} /></div>
-                      <p className="small-text">This cannot be taken back. Zama's permissions have no removal.</p>
-                      <div><button className="button" disabled={busy}>Grant the auditor view</button></div>
+                      <p>Let one auditor read one number: your own net in cycle {String(cycleId)}. They see no entry, no gross sum, no other company and no other cycle.</p>
+                      <div className="field"><label htmlFor="auditor">Auditor's address</label><input id="auditor" value={auditor} autoComplete="off" spellCheck={false} placeholder="0x..." aria-invalid={Boolean(auditorProblem)} aria-describedby={auditorProblem ? "auditor-problem" : undefined} onChange={(e) => { setAuditor(e.target.value); setGranting(undefined); setAuditorProblem(""); }} /></div>
+                      {auditorProblem && <p id="auditor-problem" className="note failed" role="alert">{auditorProblem}</p>}
+                      {granting ? (
+                        <div className="warning" role="alert">
+                          <strong>This access is permanent</strong>
+                          <p><code>{short(granting, 8, 6)}</code> will be able to read your net in cycle {String(cycleId)} for good. Zama's permissions have no removal: you, Scritta and Zama cannot take it back later.</p>
+                          <div className="row">
+                            <button type="button" className="button primary" disabled={busy} onClick={() => {
+                              const to = granting;
+                              setGranting(undefined);
+                              go("Granting the auditor view", async () => (await callClearing(me, "grantAuditorView", [cycleId, to])).transactionHash);
+                            }}>Grant permanent access</button>
+                            <button type="button" className="button" onClick={() => setGranting(undefined)}>Cancel</button>
+                          </div>
+                        </div>
+                      ) : <div><button className="button" disabled={busy}>Grant the auditor view</button></div>}
                     </form>
                   ) : (
                     <form className="form" onSubmit={(e) => { e.preventDefault(); if (audited) readAsAuditor(audited); }}>
@@ -605,8 +740,13 @@ export function Workspace() {
                   {cycle.phase === PHASE.Open && !deadlineOver && (free.length > 0 || waitingForMe) && (
                     <div className="form">
                       <h3>Hide who you trade with</h3>
-                      <p className="small-text">Anyone can see which pairs filed an entry. One click files an encrypted zero with every company you have no entry with, and confirms the zeros others filed with you. Claims that are not zero stay for you to answer. File your real entries around the same time, because a burst of transactions can be recognised.</p>
-                      <div><button type="button" className="button" disabled={busy} onClick={() => go("Preparing encrypted zeros", zeroPad, step("pad"))}>Zero-pad all pairs</button></div>
+                      <label className="check" htmlFor="zero-pad">
+                        <input id="zero-pad" type="checkbox" checked={padding} onChange={(e) => setPadding(e.target.checked)} />
+                        <span>Zero-pad all pairs</span>
+                      </label>
+                      <p className="small-text">{padding
+                        ? "Anyone can see which pairs filed an entry. When you finish, an encrypted zero is filed with every company you have no entry with, and the zeros others filed with you are confirmed. Claims that are not zero stay for you to answer. File your real entries around the same time, because a burst of transactions can be recognised."
+                        : "Off: everyone can see which companies you filed an entry with, and which you did not. The amounts stay hidden."}</p>
                     </div>
                   )}
                   {cycle.phase === PHASE.Open && free.length > 0 && !deadlineOver && (

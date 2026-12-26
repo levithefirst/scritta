@@ -103,10 +103,12 @@ async function provider(_source, { method, params }) {
       await entry.locator("input").nth(1).fill(theyOwe);
       await act("Confirm with my numbers", entry);
     }
-    // P3 trades with nobody. It files zeros, and the others confirm them, each in one click.
-    for (const who of [P3, W, P1, P2]) { await be(who); await act("Zero-pad all pairs"); }
+    // P3 trades with nobody. Zero-padding is on by default, so finishing files its zeros, and the others
+    // confirm them and signal ready in the same click. P3 signals last, when all its zeros are answered.
+    for (const who of [P3, W, P1, P2]) { await be(who); await act("Zero-pad and finish"); }
     await shot("ws-1b-padded");
-    for (const who of ALL) { await be(who); await act("I have nothing left to file"); }
+    await be(P3);
+    await act("I have nothing left to file");
     await be(W);
     await act("Close and compute the net");
     for (const [who, expected] of [[W, "You pay 50"], [P1, "You receive 100"], [P2, "You pay 50"], [P3, "You pay nothing"]]) {
@@ -120,7 +122,10 @@ async function provider(_source, { method, params }) {
     }
     await be(W);
     await page.fill("#auditor", "0x000000000000000000000000000000000000dEaD");
-    await act("Grant the auditor view");
+    await page.getByRole("button", { name: "Grant the auditor view" }).click();
+    await page.getByText("This access is permanent").waitFor();
+    await shot("ws-2a-warning");
+    await act("Grant permanent access");
     // Close the page while Zama's network is working, then continue.
     await page.getByRole("button", { name: "Settle the net" }).click();
     await page.waitForFunction(() => document.querySelector(".stage-track .now")?.textContent === "KMS proof", null, { timeout: 90_000 });
@@ -134,6 +139,16 @@ async function provider(_source, { method, params }) {
     if (totals.join() !== "750,650,100") throw new Error(`receipt shows ${totals}`);
     await shot("ws-3-receipt");
     log(`receipt ${totals.join(" / ")} at ${page.url()}`);
+    for (const who of ALL) { await be(who); await act("Take my bond back"); }
+    await be(W);
+    await page.fill("#cap", "40"); // the net is 50, but it was not revealed after the reload
+    await act("Reveal my net");
+    await page.getByRole("button", { name: "Prove this limit" }).click();
+    await page.getByText("Your net is above this limit").waitFor();
+    await page.fill("#cap", "500");
+    await act("Prove this limit");
+    await page.getByText("net payable at most 500 cUSDC").waitFor();
+    await shot("ws-4-limit");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     if (overflow > 0) throw new Error(`page is ${overflow}px too wide`);
     if (errors.length) throw new Error(`console errors: ${errors.join(" | ")}`);

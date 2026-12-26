@@ -12,7 +12,7 @@ export class TimeoutError extends Error {
 }
 
 /** Repeats work until it succeeds or the time budget is used up. A hanging attempt also ends then. */
-export async function withRetry<T>(work: () => Promise<T>, budgetMs: number, pauseMs = 3000): Promise<T> {
+export async function withRetry<T>(work: () => Promise<T>, budgetMs: number, onRetry?: (attempt: number) => void, pauseMs = 3000): Promise<T> {
   const deadline = Date.now() + budgetMs;
   let last: unknown;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,7 +23,8 @@ export async function withRetry<T>(work: () => Promise<T>, budgetMs: number, pau
     );
   });
   try {
-    for (;;) {
+    for (let attempt = 1; ; attempt++) {
+      if (attempt > 1) onRetry?.(attempt);
       try {
         return await Promise.race([work(), expired]);
       } catch (error) {

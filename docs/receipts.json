@@ -1,0 +1,19 @@
+{
+  "receipts": [
+    {
+      "cycleId": 1,
+      "contract": "0x5925ea24eeea5132418286bf679dc37d17738656",
+      "chainId": 97,
+      "companies": 4,
+      "how": "The 4-company demo, sent by a script.",
+      "settledAt": "2026-12-26T00:13:17.000Z",
+      "gross": "120000000000",
+      "cancelled": "105000000000",
+      "net": "15000000000",
+      "kmsSignatures": 7,
+      "kmsProofHash": "0x41d60fe373f9e53fb130433c035f8ed818434d1f79be35feeb846108a7792140",
+      "receiptTx": "0x86a93b292df01e8ab848fe6c7d0946219a29dced9ec940dd914f86424ce79907",
+      "settlementTx": "0x1fe73eb139d685a607bc582eecf19331a0d2a35a0309ed2b2b4ed5e0e6c6cca9"
+    }
+  ]
+}

@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loop, type Stage, type View } from "../components/Loop";
 import { AsyncNote, Mark, External, Origin, Tx, useAsync } from "../components/ui";
 import { read, short, usdc } from "../lib/chain";
+import { ReceiptCards } from "../components/ReceiptCards";
 import { ReflowTable } from "../components/ReflowTable";
+import { Sandbox } from "../components/Sandbox";
+import { WaitBar } from "../components/WaitBar";
 import { exitTx, FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
 import { fhe } from "../lib/preload";
 
@@ -29,6 +32,7 @@ const STEPS: { title: string; see: string; links: [string, string][] }[] = [
     links: [["settle all in cUSDC", "the settlement"], ["verify receipt totals with KMS proof", "the receipt"]],
   },
 ];
+const CHECK_STAGES = ["Load", "KMS proof", "Compare"] as const;
 const GRANT = "A grants an auditor view of its own net";
 const COMPARE = [
   ["Who sees your amounts", "Everyone", "The operator of the clearinghouse", "Only the two sides of each debt"],
@@ -63,14 +67,20 @@ export function RunRecord() {
 
 function Receipt({ live }: { live?: LiveDemo }) {
   const verify = useAsync<bigint[]>();
+  const [at, setAt] = useState(0);
+  const [tries, setTries] = useState(1);
   const cycle = live?.cycle;
   if (!cycle) return null;
   const share = new URL("https://x.com/intent/tweet");
   share.searchParams.set("text", `4 companies owed each other ${usdc(cycle.grossTotal)} cUSDC in a loop.\n\nScritta cancelled ${usdc(cycle.cancelledTotal)} of it on encrypted books and settled ${usdc(cycle.netTotal)}. Nobody outside saw who owed whom.\n\nBuilt with @zama on @BNBCHAIN testnet. #ZamaDeveloperProgram`);
   share.searchParams.set("url", `${location.origin}/`);
-  const check = () => verify.run("Asking Zama's network to decrypt the three totals again. This can take up to 160 seconds.", async () => {
+  const check = () => verify.run("Asking Zama's network. This usually takes a few seconds and can take up to 160.", async () => {
+    setAt(0);
+    setTries(1);
     const { decryptPublic } = await fhe();
-    const { values } = await decryptPublic([cycle.gross, cycle.cancelled, cycle.net]);
+    setAt(1);
+    const { values } = await decryptPublic([cycle.gross, cycle.cancelled, cycle.net], setTries);
+    setAt(2);
     const stored = [cycle.grossTotal, cycle.cancelledTotal, cycle.netTotal];
     if (values.some((value, i) => BigInt(value) !== stored[i])) throw new Error("Zama's answer differs from the stored receipt.");
     return stored;
@@ -86,12 +96,21 @@ function Receipt({ live }: { live?: LiveDemo }) {
         <div><dt>Cancelled</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>
         <div className="total"><dt>Settled in cUSDC</dt><dd>{usdc(cycle.netTotal)}</dd></div>
       </dl>
-      <p className="muted small-text">Read from cycle {RUN.cycleId} on BSC Testnet just now. These three totals are the only amounts the contract ever publishes.</p>
+      <p className="muted small-text">Read from cycle {RUN.cycleId} on BSC Testnet just now. These three totals are the only sums of the cycle that are ever opened.</p>
       <div className="row">
         <button type="button" className="button" onClick={check} disabled={verify.state.status === "pending"}>Ask Zama to check the totals</button>
         <External href={share.href}>Share to X</External>
       </div>
-      <AsyncNote state={verify.state} retry={verify.retry} />
+      <p className="small-text">
+        <strong>Ask Zama to check the totals</strong> makes Zama's key network decrypt these three totals again, now, and
+        compares them with the receipt. A <strong>KMS proof</strong> is the signed answer of that network, which the
+        contract checked before it stored a total.
+      </p>
+      {verify.state.status === "pending" && (
+        <WaitBar label="Checking the totals" stages={CHECK_STAGES} at={at} since={verify.state.since} tries={tries}
+          you="The three totals above." others="The same three totals. Who owed whom stays encrypted." />
+      )}
+      <AsyncNote state={verify.state} retry={verify.retry} clock={false} />
       {verify.state.status === "done" && (
         <p className="note good"><Check size={18} aria-hidden /><span>Zama's network decrypted the same three totals and signed them.</span></p>
       )}
@@ -193,6 +212,10 @@ export function Home() {
         </section>
       )}
 
+      <Sandbox />
+
+      <ReceiptCards />
+
       <section className="block">
         <h2>Why clear debts together</h2>
         <p>
@@ -201,6 +224,12 @@ export function Home() {
           large banks, says its netting <External href="https://www.cls-group.com/products/settlement/clssettlement/">cuts funding needs by over 96%</External>.
           For small firms, a study of real data from the Sardex network in Sardinia found <External href="https://www.mdpi.com/1911-8074/13/12/295">about
           25% less net debt from clearing alone, and 50% with mutual credit</External>. Both need an operator who can see the books. Scritta does not.
+        </p>
+        <p>
+          Open books have a price. In March 2025 one trader's $521 million Bitcoin position on Hyperliquid was visible to
+          everyone, with its size and the exact price that would wipe it out. <External href="https://decrypt.co/310220/crypto-traders-hunting-521-million-bitcoin-whale">Other
+          traders teamed up in public to push the price there</External> (Decrypt, 17 March 2025). A company that settles its debts on a public chain shows its
+          partners, its amounts and its weak moments in the same way.
         </p>
         <ReflowTable label="Public chain, trusted clearinghouse and Scritta compared" head={["Question", "Public chain", "Trusted clearinghouse", "Scritta"]} rows={COMPARE} />
       </section>
@@ -272,6 +301,10 @@ export function Home() {
             Your deposit does not depend on us. When the deadlines pass, any company takes its own deposit back with one
             transaction. It needs no operator, no website and no answer from Zama's network.
           </p>
+          <p>
+            Cycles can also ask every company for the same small bond. It comes back when the cycle settles or expires. If
+            someone deposits too little, only that company loses its bond, and the others share it.
+          </p>
           <p>We tested it: the operator opened a cycle and then did nothing more. Company B left with its money.</p>
         </div>
         <div className="ledger">
@@ -286,7 +319,12 @@ export function Home() {
             <Tx hash={exitTx("CycleRefused: the underfunded cycle is refused")}>CycleRefused</Tx>
             <Tx hash={exitTx("refund: B takes its deposit back")}>B is refunded</Tx>
           </p>
-          <p className="muted small-text">The contract says that the cycle was short, never who was short or by how much.</p>
+          <p className="muted small-text">Without a bond, the contract says that the cycle was short, never who was short or by how much.</p>
+          <h3>The same, in a cycle with a bond</h3>
+          <p className="links">
+            <Tx hash={exitTx("BondForfeited: only A was short, with KMS proof")}>One bit per company is opened</Tx>
+            <Tx hash={exitTx("bonded: B takes its bond and its share back")}>B gets its bond and a share of A's</Tx>
+          </p>
         </div>
       </section>
 

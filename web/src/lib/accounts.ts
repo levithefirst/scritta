@@ -88,8 +88,8 @@ async function transact(from: Account, to: Address, data: Hex | undefined, value
   return receipt;
 }
 
-export const callClearing = (from: Account, functionName: string, args: unknown[]) =>
-  transact(from, CLEARING, encodeFunctionData({ abi, functionName, args }));
+export const callClearing = (from: Account, functionName: string, args: unknown[], value?: bigint) =>
+  transact(from, CLEARING, encodeFunctionData({ abi, functionName, args }), value);
 
 export const sendGas = (from: Account, to: Address, value: bigint) => transact(from, to, undefined, value);
 

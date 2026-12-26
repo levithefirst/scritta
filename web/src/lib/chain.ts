@@ -53,6 +53,16 @@ export interface Cycle {
   grossTotal: bigint;
   cancelledTotal: bigint;
   netTotal: bigint;
+  bond: bigint; // wei each company posts when it joins, 0 for none
+  bondRelease: number;
+  shortfallKnown: boolean;
+  bondShare: bigint;
+}
+
+export interface Bond {
+  bonded: boolean;
+  short: boolean;
+  covered: Hex;
 }
 
 export interface Entry {

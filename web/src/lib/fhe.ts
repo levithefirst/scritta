@@ -89,7 +89,7 @@ export async function decryptOwn(wallet: WalletClient, ethereum: EIP1193Provider
 }
 
 /** Asks Zama's network to open values the contract made public, with a proof the chain can check. */
-export function decryptPublic(handles: Hex[]) {
+export function decryptPublic(handles: Hex[], onRetry?: (attempt: number) => void) {
   const work = async () => {
     const opened = await anonymous.decryption.decryptPublicValues(handles);
     return {
@@ -98,5 +98,5 @@ export function decryptPublic(handles: Hex[]) {
       proof: opened.decryptionProof as Hex,
     };
   };
-  return withRetry(() => resume(handles.join(), work), PUBLIC_DECRYPT_BUDGET_MS);
+  return withRetry(() => resume(handles.join(), work), PUBLIC_DECRYPT_BUDGET_MS, onRetry);
 }

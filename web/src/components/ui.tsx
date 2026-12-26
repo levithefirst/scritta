@@ -28,8 +28,9 @@ export const Tx = ({ hash, children }: { hash: string; children?: ReactNode }) =
   <External href={txUrl(hash)}>{children ?? <code>{short(hash)}</code>}</External>
 );
 
-/** Says how a result came about. Live: read or computed now. Recorded: a past real transaction. */
-export const Origin = ({ kind }: { kind: "Live" | "Recorded" }) => (
+/** Says how a result came about. Live: read or computed now. Recorded: a past real transaction.
+ *  Simulated: worked out in the page, without the chain. */
+export const Origin = ({ kind }: { kind: "Live" | "Recorded" | "Simulated" }) => (
   <span className={`origin origin-${kind.toLowerCase()}`}>{kind}</span>
 );
 
@@ -75,14 +76,14 @@ export function Elapsed({ since }: { since: number }) {
 }
 
 /** Pending text with a clock, or the error with a retry button. Renders nothing otherwise. */
-export function AsyncNote({ state, retry }: { state: AsyncState<unknown>; retry: () => void }) {
+export function AsyncNote({ state, retry, clock: timed = true }: { state: AsyncState<unknown>; retry: () => void; clock?: boolean }) {
   return (
     <div role="status" className="async-slot">
       {state.status === "pending" && (
         <p className="note pending">
           <CircleNotch size={18} className="spin" aria-hidden />
           <span>{state.note}</span>
-          <Elapsed since={state.since} />
+          {timed && <Elapsed since={state.since} />}
         </p>
       )}
       {state.status === "failed" && (

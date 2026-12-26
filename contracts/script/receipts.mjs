@@ -10,7 +10,7 @@ import { assertTestnet, publicClient } from "./stack.mjs";
 
 const HOW = {
   1: "The 4-company demo, sent by a script.",
-  default: "Played by hand through the workspace page.",
+  default: "Played through the workspace page by our browser test.",
 };
 const docs = new URL("../../docs/", import.meta.url);
 const { clearing } = JSON.parse(readFileSync(new URL("live-gate.json", docs)));

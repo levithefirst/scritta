@@ -1,31 +1,33 @@
 # Day-1 gate
 
-Status: **PASSED** live on BSC Testnet (Chain 97), 25 Dec 2026, 22:27 UTC.
+Status: **PASSED** live on BSC Testnet (Chain 97), 26 Dec 2026, 00:10 UTC.
 
-Contract [`0xab99...a8b4`](https://testnet.bscscan.com/address/0xab99de2fd60394d339bb42d9df7c14b9da07a8b4), cycle 1. One script run played all four companies from throwaway testnet keys.
+Contract [`0x5925...8656`](https://testnet.bscscan.com/address/0x5925ea24eeea5132418286bf679dc37d17738656), cycle 1. One script run played all four companies from throwaway testnet keys.
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| (a) Both sides must confirm | PASS | 6 pair entries (8 obligations) confirmed. A fake debt of 50,000: [self-confirmation reverted](https://testnet.bscscan.com/tx/0x541b88fffaa5ff87cc8be28eaab1f7b582a12274f70a0722c22f748ff8693242), [B rejected it](https://testnet.bscscan.com/tx/0xf6d953cdc4c4ed6a649f7dab224ab2c7bead3c2c523e43f19b2c30b16ae6da65). A different amount: [mismatch refused on a KMS proof](https://testnet.bscscan.com/tx/0xc014762a2189c0d3311a3ffb8e0330442b69152fd3e64412bb173e1d455b1039) |
-| (b) Netting on encrypted books | PASS | [One netting transaction](https://testnet.bscscan.com/tx/0x767a9818776c30480d9f825642315b77645863630ad4ebc8f9ca824705cff246), then [totals with KMS proof](https://testnet.bscscan.com/tx/0x2d3bed14a2af15c2867f3a3978601b3dd1118fd00c423cbd789cfc4f8e6be8b0): 120,000 gross, 105,000 cancelled (87.5%), 15,000 net |
-| (c) Confidential settlement in cUSDCMock | PASS | [One settlement transaction](https://testnet.bscscan.com/tx/0xa3532de35547a387be642cc958b252854e08ecd8c951003686b95893318ae755). C received 15,000, A paid 5,000, B paid 10,000, D moved 0 |
+| (a) Both sides must confirm | PASS | 6 pair entries (8 obligations) confirmed. A fake debt of 50,000: [self-confirmation reverted](https://testnet.bscscan.com/tx/0xc288701dbd6580d0bbd0184b83aeb03f073044ed4b6dcb1ec0cd07ac06f2710c), [B rejected it](https://testnet.bscscan.com/tx/0xdb39d205129443b41cae754f8d322072815a91932968e38e9c164136e570b5de). A different amount: [mismatch refused on a KMS proof](https://testnet.bscscan.com/tx/0x52c0a4f518fe7430595844c064c6da0eb5261347f42c621d327e5d77038aaea1) |
+| (b) Netting on encrypted books | PASS | [One netting transaction](https://testnet.bscscan.com/tx/0xb597ce24f7be03a70ad159813f595b2dd8e2b001251fab2ee17e9f98e424babd), then [totals with KMS proof](https://testnet.bscscan.com/tx/0x86a93b292df01e8ab848fe6c7d0946219a29dced9ec940dd914f86424ce79907): 120,000 gross, 105,000 cancelled (87.5%), 15,000 net |
+| (c) Confidential settlement in cUSDCMock | PASS | [One settlement transaction](https://testnet.bscscan.com/tx/0x1fe73eb139d685a607bc582eecf19331a0d2a35a0309ed2b2b4ed5e0e6c6cca9). C received 15,000, A paid 5,000, B paid 10,000, D moved 0 |
 | (d) Each company reads only its own net | PASS | 4 of 4 decrypted their own net. A asking for C's net was refused by the SDK's permission check with `NotEntitledError` (off-chain, so no transaction) |
-| Nobody closes early | PASS | [The operator's early close reverted](https://testnet.bscscan.com/tx/0xf68532f6f17e7ab373292c3b9ba5fa3befc3bdfb268cfde9b85895c6f5a3ff3c) with `TooEarly`. Submissions closed once all four companies had signalled ready |
-| Auditor view | PASS | [A granted an auditor its own net](https://testnet.bscscan.com/tx/0x60802d457406416c0d03e170df1244590b28a1995f81e2ea279eedef2c4ed685). The auditor read 5,000 payable and was refused C's net, A's gross payables and the A-B entry |
-| Amounts visible on BscScan | PASS | 0 obligation amounts found in the calldata and logs of the 48 transactions before the receipt. The receipt publishes the 3 totals on purpose |
+| Nobody closes early | PASS | [The operator's early close reverted](https://testnet.bscscan.com/tx/0x34bf921a9e373c79af3637b661105effef8d47c1c0c2297261f5f91708903fdc) with `TooEarly`. Submissions closed once all four companies had signalled ready |
+| Auditor view | PASS | [A granted an auditor its own net](https://testnet.bscscan.com/tx/0xbe980beaf24fe60c0307e2db8ca391eaa966a61ee539a8fc1b452c9ee6fdac43). The auditor read 5,000 payable and was refused C's net, A's gross payables and the A-B entry |
+| Participation bond | PASS | All four companies posted 0.0001 tBNB when they [joined](https://testnet.bscscan.com/tx/0x598c0455bb5a7387610ec99e4c426f20d262a437be2a6ec868f99c21d4278c22) and [got it back](https://testnet.bscscan.com/tx/0x1578bf4e29f5b352f72650ffe99f857fbfd2d31cbd19d616435941d2e802fbaa) after settlement |
+| Threshold proof | PASS | [B asked for a proof that its net payable was at most 12,000](https://testnet.bscscan.com/tx/0x37141d360c8e4cd6ac984d023149d5b26830d3ef892ac904f32a60046c9b9e41), and [one bit was recorded with a KMS proof](https://testnet.bscscan.com/tx/0x0008c7f504ff6a3c639b03013a7d2ce906b7c8919b39bdedd2ee5015f2a23856). Opening the net itself was refused |
+| Amounts visible on BscScan | PASS | 0 obligation amounts found in the calldata and logs of the other 54 transactions. The receipt publishes the 3 totals on purpose |
 
 Checked again after the run: `pnpm verify-cycle 1` printed `VERIFY OK`, and a second RPC provider
-returned the same status and gas for all 49 transactions. Raw record: [live-gate.json](live-gate.json).
+returned the same status and gas for all 55 transactions. Raw record: [live-gate.json](live-gate.json).
 
 ## Latency and cost
 
 | Step | Measured |
 | --- | --- |
-| Encrypt one company's inputs, with proof | 19.5 to 20.8 s |
-| A company decrypts its own net | 15.1 to 17.3 s |
-| A company decrypts its token balance | 10.4 to 22.7 s |
-| Public decryption with KMS proof | 2.5 to 12.8 s |
-| Whole run | 156 s, 24,836,772 gas, 0.0025 tBNB at 0.1 gwei |
+| Encrypt one company's inputs, with proof | 19.4 to 21.4 s |
+| A company decrypts its own net | 15.2 to 16.2 s |
+| A company decrypts its token balance | 14.3 to 19.3 s |
+| Public decryption with KMS proof | 2.5 to 15.1 s |
+| Whole run | 178 s, 26,807,533 gas, 0.0023 tBNB at 0.1 gwei |
 
 These times are from a server. A browser on a slow connection will take longer.
 
@@ -33,55 +35,61 @@ These times are from a server. A browser on a slow connection will take longer.
 
 | # | Transaction | Status | Gas | Seconds |
 | --- | --- | --- | --- | --- |
-| 1 | [deploy ScrittaClearing](https://testnet.bscscan.com/tx/0x4fc0088a409ecdb9f5eb0d81d0506c6d405cd1c577281db2ff135eb1cd0d1607) | success | 4,322,981 | 2.07 |
-| 2 | [gas for D](https://testnet.bscscan.com/tx/0x7edd01a7753f988e0c67f8e1cf590b458dc91d67eccd3b33ae438bfa071825d8) | success | 21,000 | 1.9 |
-| 3 | [gas for A](https://testnet.bscscan.com/tx/0xb9b4061615fc150f684d49dc9db17949971dda9e6f8ae9f315171160cdd78bbb) | success | 21,000 | 2.12 |
-| 4 | [gas for C](https://testnet.bscscan.com/tx/0xbe7a61e6ee736e922b8af1d7057c13920cee22e810b74ea4286b8f67eabb1ea3) | success | 21,000 | 1.89 |
-| 5 | [gas for B](https://testnet.bscscan.com/tx/0xddca6d75e04ceed8e5040a4ae84e7fb3ffc29fd050fc4743a4acc3cb753a491b) | success | 21,000 | 2.13 |
-| 6 | [A sets clearing as token operator](https://testnet.bscscan.com/tx/0xab3368790d965ceb6fdc08c0f5754119d93527c8693ae2cc4fc4cfef37769a8b) | success | 51,210 | 1.13 |
-| 7 | [D sets clearing as token operator](https://testnet.bscscan.com/tx/0x15ded0cb949e57715a2eed86fc87c851c8182753ed73cd63a6f78b27f99624cd) | success | 51,210 | 1.13 |
-| 8 | [B sets clearing as token operator](https://testnet.bscscan.com/tx/0x4325ccdf5eae530a4c616611dbf429ed163903b3f72ae73f7d426931ecf688b6) | success | 51,210 | 1.13 |
-| 9 | [C sets clearing as token operator](https://testnet.bscscan.com/tx/0xf73908ccc1777c1cc54e54cf68b2d13c9fea0a603c178ccb354519e88945d75b) | success | 51,210 | 1.14 |
-| 10 | [open cycle](https://testnet.bscscan.com/tx/0x86416d1f0f6d5026dd6a2705d498a253237df69b7b4b532512a997c2867b8a02) | success | 188,304 | 1.91 |
-| 11 | [A joins](https://testnet.bscscan.com/tx/0x0a7d2d74f89fff683a8a2a13f95f2092f5f241b64682d0bc9bfc7926f1c1101c) | success | 79,738 | 1.07 |
-| 12 | [D joins](https://testnet.bscscan.com/tx/0x55864be4dd5d175fafce4569cb1ea21c11b06b13af2baad9eb431a23579bfc1b) | success | 79,738 | 1.09 |
-| 13 | [B joins](https://testnet.bscscan.com/tx/0x859fbd2a6f09f459dc5dd5ccf2733282e6e19bbcc318a43e43a7e8367110d8d1) | success | 96,838 | 1.09 |
-| 14 | [C joins](https://testnet.bscscan.com/tx/0xcdc2792cb1d8f29fb9daa93937ddb65b600ef15219b10a631c9ff4ebd4045b3d) | success | 79,738 | 1.09 |
-| 15 | [C files its pair with D](https://testnet.bscscan.com/tx/0x637c0042911b6d122740be4c15d709c59246c7617c1dc341e8d21557b1dc4686) | success | 598,428 | 1.86 |
-| 16 | [A files a fake debt of B](https://testnet.bscscan.com/tx/0x8fd332231f299a40d7943fb20900a9d91876eaaa5c090847f9e2c8d0db0da798) | success | 584,723 | 2.15 |
-| 17 | [A tries to confirm its own claim](https://testnet.bscscan.com/tx/0x541b88fffaa5ff87cc8be28eaab1f7b582a12274f70a0722c22f748ff8693242) | reverted | 281,887 | 1.91 |
-| 18 | [D answers with a different amount](https://testnet.bscscan.com/tx/0x24f8a421517eaefa98c5678806b82f0fea435b5102b1350ab7135db1190ad167) | success | 750,370 | 1.94 |
-| 19 | [B rejects the fake debt](https://testnet.bscscan.com/tx/0xf6d953cdc4c4ed6a649f7dab224ab2c7bead3c2c523e43f19b2c30b16ae6da65) | success | 73,169 | 2.06 |
-| 20 | [open the disputed match bit with KMS proof](https://testnet.bscscan.com/tx/0xc014762a2189c0d3311a3ffb8e0330442b69152fd3e64412bb173e1d455b1039) | success | 394,724 | 1.35 |
-| 21 | [A files its pair with B](https://testnet.bscscan.com/tx/0x9a468080a0ff645463f8edb39041d806d1b8dfebc9e39577593e83ce1a70036c) | success | 567,623 | 1.11 |
-| 22 | [A files its pair with C](https://testnet.bscscan.com/tx/0xc6e188055564c69ebf93b8a2459fcb886f377b61a3f28ac4fb0c1d34cabc01ff) | success | 567,615 | 0.99 |
-| 23 | [C files its pair with D](https://testnet.bscscan.com/tx/0x454070ef095fccda8c7a928f2654f39022e78a3be6448411d39466d3900d5005) | success | 444,828 | 0.99 |
-| 24 | [D files its pair with A](https://testnet.bscscan.com/tx/0x98a27def5d5701f9f6b74316870a241b97642b3fd761aa52f96e575c0b7340a4) | success | 584,747 | 1.67 |
-| 25 | [B files its pair with D](https://testnet.bscscan.com/tx/0x4f55075dad8f8589ea39332c41b5af97b02d989eb1598e596786006e753588d3) | success | 564,256 | 1.64 |
-| 26 | [B files its pair with C](https://testnet.bscscan.com/tx/0x3c6d81963d6ecb80ff4ae083ca9af427da140b0f003bdf075f7b1376df189d86) | success | 581,356 | 1.93 |
-| 27 | [A confirms its pair with D](https://testnet.bscscan.com/tx/0x801d3aa74621e47c6c22a657c11ef71e0c5640316afe01a09bcf1f881dac6646) | success | 750,366 | 1.13 |
-| 28 | [C confirms its pair with A](https://testnet.bscscan.com/tx/0x69f92689bcdec7880e5e016549194622ba151709d8cfbbd1bd469b08ece54f4e) | success | 747,112 | 1.12 |
-| 29 | [B confirms its pair with A](https://testnet.bscscan.com/tx/0x3b95f5973cbc4b920dcc0daea2414564eb6d69a83c3731366b114dca9afa981d) | success | 746,995 | 1.13 |
-| 30 | [C confirms its pair with B](https://testnet.bscscan.com/tx/0x40c20d371182bd84c13d6f8f3b82b0ed2d98d22508193b5eddd87ae2ec20139e) | success | 747,104 | 1.13 |
-| 31 | [D confirms its pair with B](https://testnet.bscscan.com/tx/0x8c68058add45bb292a28a3604b43090193dbab187d0596c26898221a91efdb44) | success | 750,519 | 1.93 |
-| 32 | [D confirms its pair with C](https://testnet.bscscan.com/tx/0xff57ace7f2bbf545677260a31a86a6073abfccd3e5397dcb460b20a14afb0982) | success | 750,370 | 1.95 |
-| 33 | [open 6 match bits with KMS proof](https://testnet.bscscan.com/tx/0xae9c7de46d2fbd97d76df7e8bf5bc8c1a2700d00f25ea352c7ac19372573d34c) | success | 457,187 | 2.16 |
-| 34 | [operator tries to close early](https://testnet.bscscan.com/tx/0xf68532f6f17e7ab373292c3b9ba5fa3befc3bdfb268cfde9b85895c6f5a3ff3c) | reverted | 26,446 | 1.9 |
-| 35 | [B signals ready](https://testnet.bscscan.com/tx/0x72608ed7261b2db87c58ef4fcd11968c28bbfbd2a7afce5636f9dc00e41317c2) | success | 55,715 | 1.09 |
-| 36 | [A signals ready](https://testnet.bscscan.com/tx/0xf2241db676d77b48a74a978d24bc350dfd255d6ae24f85748ade6fb215e12937) | success | 55,715 | 2.23 |
-| 37 | [D signals ready](https://testnet.bscscan.com/tx/0x07a37528f10433c3a13d4d5c52048e8a04ccdebfbb1c53ba5c2a08b20d9c8ca8) | success | 55,715 | 2.04 |
-| 38 | [C signals ready](https://testnet.bscscan.com/tx/0x826b4637629bc88856d91bb0e1e736985ad8efa3e1829069b47b13ceb8325331) | success | 55,715 | 2.43 |
-| 39 | [close submissions](https://testnet.bscscan.com/tx/0xd1d8e5364b6e2c341e0d8356389374bcd6545ed8bcad51ebfbdf9bf49fcb8e64) | success | 37,820 | 1.13 |
-| 40 | [netting batch of 100](https://testnet.bscscan.com/tx/0x767a9818776c30480d9f825642315b77645863630ad4ebc8f9ca824705cff246) | success | 2,761,501 | 1.16 |
-| 41 | [A grants an auditor view of its own net](https://testnet.bscscan.com/tx/0x60802d457406416c0d03e170df1244590b28a1995f81e2ea279eedef2c4ed685) | success | 115,414 | 1.11 |
-| 42 | [C deposits an encrypted amount](https://testnet.bscscan.com/tx/0x7a5d9f747ffc97cdb4b56ad2ed6b0b5380f2cd3a8da73ede12089c156be3c479) | success | 699,108 | 1.95 |
-| 43 | [B deposits an encrypted amount](https://testnet.bscscan.com/tx/0x26f4d6af833ec8ecd596e4bc8fc8412d4ba11f55579a806177903c8d42da5f14) | success | 695,639 | 1.97 |
-| 44 | [A deposits an encrypted amount](https://testnet.bscscan.com/tx/0x450f383bf9becb9098e5ca68b015e07be4639aaa695fdf49c3dcb36a9323f59b) | success | 697,991 | 1.97 |
-| 45 | [D deposits an encrypted amount](https://testnet.bscscan.com/tx/0x57ac1460f81bd5c124e6507b6e22b1fd49a8c941d55850b375d82ffb1527ad6d) | success | 698,007 | 2.04 |
-| 46 | [compute the funding bit](https://testnet.bscscan.com/tx/0x90db73f111676869a57a6ad9bebc2eb9e979f5b1579b9eee688caaa6b1d36c9c) | success | 316,595 | 1.36 |
-| 47 | [open funding bit with KMS proof](https://testnet.bscscan.com/tx/0xf30f06a6084c0ab213bf6f9bb60f7cf1640bfb3408f01a78de9cac05071da8b3) | success | 369,713 | 1.36 |
-| 48 | [settle all in cUSDC](https://testnet.bscscan.com/tx/0xa3532de35547a387be642cc958b252854e08ecd8c951003686b95893318ae755) | success | 1,714,975 | 2.47 |
-| 49 | [verify receipt totals with KMS proof](https://testnet.bscscan.com/tx/0x2d3bed14a2af15c2867f3a3978601b3dd1118fd00c423cbd789cfc4f8e6be8b0) | success | 401,147 | 1.3 |
+| 1 | [deploy ScrittaClearing](https://testnet.bscscan.com/tx/0x43b6036fa87fe61c0bbcb11a16e006c4db988a5f5fea8356a8e593a041d9f933) | success | 5,154,781 | 2.1 |
+| 2 | [gas for D](https://testnet.bscscan.com/tx/0x36ff4af6fe730873c8f9c3f7046cd8b23466e3f97f3a1e0b710ad616425bd8f0) | success | 21,000 | 1.69 |
+| 3 | [gas for B](https://testnet.bscscan.com/tx/0x33b6b712fffc594e8f194147d4b0b50e850f00c2fd984e4a568af5146c9c8c4f) | success | 21,000 | 2.08 |
+| 4 | [gas for A](https://testnet.bscscan.com/tx/0x6e864100a627e70a082c3dd4e853438a23b4c7d57724c84b33f3863931e43920) | success | 21,000 | 2.09 |
+| 5 | [gas for C](https://testnet.bscscan.com/tx/0xd4a37ae61a9255fb6dac9efdcc9e00ea0cc4da16788cc7b6fc68f76f0cc65b89) | success | 21,000 | 1.87 |
+| 6 | [A sets clearing as token operator](https://testnet.bscscan.com/tx/0xac3c0d80b5268df1920e4ed2067ce35b51efb96ce8faea8379eacf10d2bbce3a) | success | 51,210 | 1.86 |
+| 7 | [B sets clearing as token operator](https://testnet.bscscan.com/tx/0x4287d963bf15a3703aac73b4dae67181da38b885e26b61cab91ea750ac55d856) | success | 51,210 | 1.96 |
+| 8 | [C sets clearing as token operator](https://testnet.bscscan.com/tx/0xb2941783ef17110946664769266898446ae86cedd4ed16b4df389eef241f6b7c) | success | 51,210 | 1.97 |
+| 9 | [D sets clearing as token operator](https://testnet.bscscan.com/tx/0xcc3a67721db848bf04743663004de3340799bf881e890ac166b55c41bc9b0e09) | success | 51,210 | 1.87 |
+| 10 | [open cycle](https://testnet.bscscan.com/tx/0x2ba8a43e8cd09870543854bf56c893665d94780252b0caa7d5ce0fda6627b18e) | success | 211,253 | 1.11 |
+| 11 | [D joins](https://testnet.bscscan.com/tx/0x9a6b8f3e94ebece8a201bd7a5ad1666d411649f9a58b259c94c6e856a461b40e) | success | 123,008 | 1.92 |
+| 12 | [A joins](https://testnet.bscscan.com/tx/0x34a9fb545ce0e3d3d602cf4b7446e99684e3e516f7f854d68051d925be7ace9b) | success | 105,908 | 1.92 |
+| 13 | [B joins](https://testnet.bscscan.com/tx/0x598c0455bb5a7387610ec99e4c426f20d262a437be2a6ec868f99c21d4278c22) | success | 105,908 | 1.92 |
+| 14 | [C joins](https://testnet.bscscan.com/tx/0xcafc2088d8d1c0a4c874dcd58616bf8a9278b2142f530c11e8a73f8218150eb0) | success | 105,908 | 1.9 |
+| 15 | [C files its pair with D](https://testnet.bscscan.com/tx/0x61cd2350cc9e2cf064405ac73c0f89b5b15cc020e2edb32a05cc1b718e4d66d5) | success | 598,757 | 1.12 |
+| 16 | [A files a fake debt of B](https://testnet.bscscan.com/tx/0x213e260380b65d15a13b346221c3ad97d0dd353edb331428756da19269b61906) | success | 585,008 | 1.39 |
+| 17 | [A tries to confirm its own claim](https://testnet.bscscan.com/tx/0xc288701dbd6580d0bbd0184b83aeb03f073044ed4b6dcb1ec0cd07ac06f2710c) | reverted | 281,786 | 1.91 |
+| 18 | [D answers with a different amount](https://testnet.bscscan.com/tx/0xb9f136ad8fc7b672b4b8d5c1bdf501c853ce2f90703418f671895a2e432927aa) | success | 750,211 | 1.94 |
+| 19 | [B rejects the fake debt](https://testnet.bscscan.com/tx/0xdb39d205129443b41cae754f8d322072815a91932968e38e9c164136e570b5de) | success | 73,299 | 1.11 |
+| 20 | [open the disputed match bit with KMS proof](https://testnet.bscscan.com/tx/0x52c0a4f518fe7430595844c064c6da0eb5261347f42c621d327e5d77038aaea1) | success | 394,858 | 1.34 |
+| 21 | [A files its pair with B](https://testnet.bscscan.com/tx/0xb0b662d9d036364b2d280ae4005ebe647c346c821bfcdfee02a8b4e949a220f8) | success | 567,896 | 1.1 |
+| 22 | [C files its pair with D](https://testnet.bscscan.com/tx/0x95ab13c8d238441ca35020d5c08a8ffc9c6c77f5da39e3e33590ce020dc241df) | success | 445,157 | 1.66 |
+| 23 | [B files its pair with C](https://testnet.bscscan.com/tx/0xcff21fd6adfa94e3740c829f6f1d1acf7a04e4bf8e2914edd9463932b0e48b5d) | success | 581,625 | 1.9 |
+| 24 | [D files its pair with A](https://testnet.bscscan.com/tx/0x5ffa8cd6a1d27ac86ec3168dbfb5e908501c07b51825bda70eac79e39d446e89) | success | 585,008 | 1.64 |
+| 25 | [A files its pair with C](https://testnet.bscscan.com/tx/0xd5b4437afc465a45a6f72e0e33beb918d7e4573d82a309cffb9c31aa588e6a48) | success | 567,908 | 1.66 |
+| 26 | [B files its pair with D](https://testnet.bscscan.com/tx/0x6c13235ed6ac81fe69468fe4f25fe05f4533da47b57c750b5a26871acd46aec3) | success | 564,545 | 1.66 |
+| 27 | [C confirms its pair with A](https://testnet.bscscan.com/tx/0xaf8e1c61eb3224171f5171b315cd6e77f7ca807e6266cce1b6e361747b2a9110) | success | 746,989 | 1.91 |
+| 28 | [D confirms its pair with B](https://testnet.bscscan.com/tx/0x2fc544827288d624d1bbf7b2ae47ae9aca036454d6df606f76cddd042bf8a0ee) | success | 750,219 | 1.91 |
+| 29 | [B confirms its pair with A](https://testnet.bscscan.com/tx/0x98fdb6f9f75cc2514bc4a3fd0eabf19dd9966bf60aaea8e5d45efd35f47f5f27) | success | 746,969 | 1.92 |
+| 30 | [A confirms its pair with D](https://testnet.bscscan.com/tx/0x7882c0c1811b18f5d1c2c825f7bd07d01a7bb4599aeabd7e77522d22c11523bf) | success | 750,360 | 1.92 |
+| 31 | [D confirms its pair with C](https://testnet.bscscan.com/tx/0x008d6371842efdbadd5a589b65c3fd9df7b63cdc6253ae06a64a149716d60ff8) | success | 750,211 | 1.92 |
+| 32 | [C confirms its pair with B](https://testnet.bscscan.com/tx/0xf6dfdcdfd54cb0d8cf6b9ddaf3ea0c1a875a1fc3cba06e9b70db5ccc5bec0784) | success | 746,977 | 1.93 |
+| 33 | [open 6 match bits with KMS proof](https://testnet.bscscan.com/tx/0xd6d20b5f5a0501479700a3ae2879ed390ab90578e00df3a54a43d59c58bfc8c4) | success | 457,333 | 2.18 |
+| 34 | [operator tries to close early](https://testnet.bscscan.com/tx/0x34bf921a9e373c79af3637b661105effef8d47c1c0c2297261f5f91708903fdc) | reverted | 26,445 | 1.08 |
+| 35 | [C signals ready](https://testnet.bscscan.com/tx/0x5757c249925e7c5b88ec00515f87e88f07ad1f84b8d12173572257cab475fe14) | success | 55,847 | 1.78 |
+| 36 | [B signals ready](https://testnet.bscscan.com/tx/0xc3d80cc23f975c9b9da4530f17988a81e4208627e7a2eaf73a4d0299bb94a3f7) | success | 55,847 | 1.9 |
+| 37 | [A signals ready](https://testnet.bscscan.com/tx/0xb10abbfd923b9fda812160fd6be4f8a77aff04c9e4c8dc48013a08183d3867fd) | success | 55,847 | 1.9 |
+| 38 | [D signals ready](https://testnet.bscscan.com/tx/0xafe07cbde0df9a31364f19500fefc9190b285da690a9a48f033564c74acb901a) | success | 55,847 | 1.66 |
+| 39 | [close submissions](https://testnet.bscscan.com/tx/0x212d461b1d02c2f319333b90aaff21decd4493f197b75c1a4627e258696454bc) | success | 37,819 | 1.09 |
+| 40 | [netting batch of 100](https://testnet.bscscan.com/tx/0xb597ce24f7be03a70ad159813f595b2dd8e2b001251fab2ee17e9f98e424babd) | success | 2,761,628 | 1.96 |
+| 41 | [A grants an auditor view of its own net](https://testnet.bscscan.com/tx/0xbe980beaf24fe60c0307e2db8ca391eaa966a61ee539a8fc1b452c9ee6fdac43) | success | 115,475 | 1.91 |
+| 42 | [B deposits an encrypted amount](https://testnet.bscscan.com/tx/0x74d392be5a36bb120909aa179928fef0a8ed78d9b3a783d6e756e479cb966ebc) | success | 719,989 | 1.94 |
+| 43 | [C deposits an encrypted amount](https://testnet.bscscan.com/tx/0x45187b8ef8388b6dc5318ee3dc7c7d1cc0f04f206dd573cbcd45d2d5f6d07547) | success | 720,001 | 1.93 |
+| 44 | [A deposits an encrypted amount](https://testnet.bscscan.com/tx/0x9bdff0dbbfea344c12471836d6c2c10d6294c1388d30db902747efd78c6ed213) | success | 725,870 | 1.94 |
+| 45 | [D deposits an encrypted amount](https://testnet.bscscan.com/tx/0x4863fdedaa3f6dceeb26a919e2781c803766e54b3d3535486ea938888a9b27e8) | success | 722,365 | 1.94 |
+| 46 | [compute the funding bit](https://testnet.bscscan.com/tx/0xc471c9b6f75502cbcd0893e565b1fdb3a1272852e8fe557aeab246e77f10b936) | success | 529,203 | 2.16 |
+| 47 | [open funding bit with KMS proof](https://testnet.bscscan.com/tx/0xfde9fc47bbe50d11f272c4ed1c53c9210b19017b0c5414998d99e3ef8eb197e2) | success | 369,740 | 1.35 |
+| 48 | [settle all in cUSDC](https://testnet.bscscan.com/tx/0x1fe73eb139d685a607bc582eecf19331a0d2a35a0309ed2b2b4ed5e0e6c6cca9) | success | 1,714,890 | 1.16 |
+| 49 | [verify receipt totals with KMS proof](https://testnet.bscscan.com/tx/0x86a93b292df01e8ab848fe6c7d0946219a29dced9ec940dd914f86424ce79907) | success | 401,273 | 2.19 |
+| 50 | [B takes its bond back](https://testnet.bscscan.com/tx/0x1578bf4e29f5b352f72650ffe99f857fbfd2d31cbd19d616435941d2e802fbaa) | success | 35,412 | 1.1 |
+| 51 | [C takes its bond back](https://testnet.bscscan.com/tx/0x3a0dafa35c125f78ffe9160de0f13d2b89a8672e58632888f310d4581d5ae7da) | success | 35,412 | 1.66 |
+| 52 | [A takes its bond back](https://testnet.bscscan.com/tx/0x428ca6b6c5b98ab9d1783087617c4d98a77660abbb624cf642967d79945f0b25) | success | 35,412 | 1.9 |
+| 53 | [D takes its bond back](https://testnet.bscscan.com/tx/0x4fc9439aeffc30ca63f1dec170c14783f552a02c678fd058d00004f46a53105f) | success | 35,412 | 2.42 |
+| 54 | [B asks for a proof that its net was at most 12,000](https://testnet.bscscan.com/tx/0x37141d360c8e4cd6ac984d023149d5b26830d3ef892ac904f32a60046c9b9e41) | success | 168,341 | 1.88 |
+| 55 | [record the threshold bit with KMS proof](https://testnet.bscscan.com/tx/0x0008c7f504ff6a3c639b03013a7d2ce906b7c8919b39bdedd2ee5015f2a23856) | success | 388,736 | 2.17 |
 
 ## Live stack check (24 Dec 2026, no gas needed)
 
@@ -96,17 +104,18 @@ These times are from a server. A browser on a slow connection will take longer.
 ## HCU and gas
 
 Live caps read from `HCULimit`: 20,000,000 HCU per transaction, 5,000,000 depth. The numbers below
-come from `test/Limits.t.sol` on the local stack with those caps enforced. Gas is a local figure: live netting for 4 companies used 2,761,501 and settlement 1,714,975.
+come from `test/Limits.t.sol` on the local stack with those caps enforced. Gas is a local figure: live netting for 4 companies used 2,761,628 and settlement 1,714,890.
 
 | Participants | Step | Worst HCU | Worst depth | Worst gas |
 | --- | --- | --- | --- | --- |
-| 4, all 6 pairs | netting, one transaction | 6,370,192 | 1,351,000 | 2,911,465 |
-| 4 | settle, one transaction | 3,408,128 | 1,788,000 | 1,774,244 |
-| 10, all 45 pairs | netting, 3 batches of 20 steps | 12,960,000 | 1,999,000 | 5,304,547 |
-| 20, all 190 pairs | netting, 11 batches of 20 steps | 15,520,384 | 2,916,000 | 6,329,505 |
-| 20, hub and ring | netting, 3 batches of 20 steps | 15,530,544 | 3,133,000 | 7,002,319 |
-| 20 | funding check, one transaction | 3,455,000 | 274,000 | 1,158,830 |
-| 10 or 20 | settle, batches of 5 | 4,260,160 | 2,154,000 | 2,167,730 |
+| 4, all 6 pairs | netting, one transaction | 6,370,192 | 1,351,000 | 2,910,921 |
+| 4 | settle, one transaction | 3,408,128 | 1,788,000 | 1,774,684 |
+| 8, all 28 pairs | netting, 2 batches of 20 steps | 12,578,320 | 1,675,000 | 5,127,856 |
+| 10, all 45 pairs | netting, 3 batches of 20 steps | 12,960,000 | 1,999,000 | 5,303,005 |
+| 20, all 190 pairs | netting, 11 batches of 20 steps | 15,520,384 | 2,916,000 | 6,327,661 |
+| 20, hub and ring | netting, 3 batches of 20 steps | 15,530,544 | 3,133,000 | 7,000,213 |
+| 20 | funding check, one transaction | 3,455,000 | 274,000 | 1,162,461 |
+| 8, 10 or 20 | settle, batches of 5 | 4,260,160 | 2,154,000 | 2,168,158 |
 
 ## Findings
 

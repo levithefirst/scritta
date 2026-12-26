@@ -26,7 +26,7 @@ export function whoSees(kind: Step["kind"], stage: Stage): { you: string; others
     return [
       { you: "The state of the cycle.", others: "The state of the cycle. No amounts." },
       { you: "The state of the cycle, and your own net once netting is done.", others: "That a step ran. The books stay encrypted." },
-      { you: "The answer to the one question the contract asked.", others: "The same answer: were all deposits enough, or the three group totals. Never who, never a pair." },
+      { you: "The answer to the one question the contract asked.", others: "The same answer, for example 'all deposits are enough', or the three group totals. Never the amount of one company or pair." },
       { you: "Your own payout, once you decrypt your balance.", others: "One encrypted transfer to every company. They look alike." },
     ][stage]!;
   }

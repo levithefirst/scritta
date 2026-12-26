@@ -1,13 +1,14 @@
 # Internal self-score
 
-25 Dec 2026, after the Round 1 fixes. To be redone before the deadline. Target: every row 9.0 or more.
+26 Dec 2026, after the Round 3 fixes. This is our own opinion, not a judge's. Target: every row 9.5 or more.
+No row is there yet, and what is missing now mostly needs people outside this project.
 
-| Zama criterion | Score / 10 | Why | What is missing |
-| --- | --- | --- | --- |
-| Use case | 8.8 | Netting secret books needs FHE, and removing it breaks the product. The saving is tied to published CLS and Sardex figures | An outside company or DAO confirming the pain |
-| Confidentiality design | 9.3 | Amounts and direction hidden, sealed totals on request, a scoped auditor view, minimum of 4 companies, every known leak written down | An outside review |
-| Functionality | 9.0 | Full cycle, auditor view, refused cycle with refund and expired cycle with exit all ran live | An outside tester |
-| UX | 8.7 | Demo without a wallet, one-click zeros, steps survive a reload, no accessibility violations found by axe | An outside tester, a check on a real slow phone |
-| Mainnet readiness | 8.7 | 60 tests, full line coverage, Slither run, pinned versions, security headers, a mainnet swap table | Verified source on BscScan, outside review, the bond against griefing |
+| Zama criterion | Before | Now | What changed | What is still missing |
+| --- | --- | --- | --- | --- |
+| Use case | 8.8 | 9.1 | Anyone can net their own 4-company loop in the browser. A dated, sourced case shows what open positions cost on-chain | An outside company or DAO confirming the pain |
+| Confidentiality design | 9.3 | 9.4 | A one-bit proof replaces opening a net, zero-padding is on by default, a permanent grant needs a second yes, every new public bit is in the matrix | An outside review. Which companies take part stays visible |
+| Functionality | 9.0 | 9.3 | Bond, threshold proof and an 8-company batched run are live, next to the full cycle and every exit | An outside tester |
+| UX | 8.7 | 9.1 | Stage bar with a clock and "who sees what" for every wait, retries without a click, receipts as PNG and JSON, a real 404 | An outside tester, a check on a real slow phone |
+| Mainnet readiness | 8.7 | 9.2 | 82 tests (78 local + 4 fork), the bond, a guarded mainnet switch tested against the real 18-decimal tokens, a monitoring runbook | Verified source on BscScan (held until submit day), an independent audit, alarms that run on their own |
 
 Not ready to submit: no video, no X thread, no outside tester.

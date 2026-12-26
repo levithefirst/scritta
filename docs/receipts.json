@@ -14,6 +14,21 @@
       "kmsProofHash": "0x41d60fe373f9e53fb130433c035f8ed818434d1f79be35feeb846108a7792140",
       "receiptTx": "0x86a93b292df01e8ab848fe6c7d0946219a29dced9ec940dd914f86424ce79907",
       "settlementTx": "0x1fe73eb139d685a607bc582eecf19331a0d2a35a0309ed2b2b4ed5e0e6c6cca9"
+    },
+    {
+      "cycleId": 6,
+      "contract": "0x5925ea24eeea5132418286bf679dc37d17738656",
+      "chainId": 97,
+      "companies": 4,
+      "how": "Played through the workspace page by our browser test.",
+      "settledAt": "2026-12-26T00:32:11.000Z",
+      "gross": "750000000",
+      "cancelled": "650000000",
+      "net": "100000000",
+      "kmsSignatures": 7,
+      "kmsProofHash": "0x86f74c43e819121abd936b01bee95b05dd430d4a07e0376f353508539ab00300",
+      "receiptTx": "0x75a00bc0e773cc6e59c07c0cf951656146ddde6845432da94791aa34ec7bd5a2",
+      "settlementTx": "0x6f997f86413ffeb2ab5abde8d795fc5a1ef5af66bf551fc79f686c7e20c2e8d8"
     }
   ]
 }

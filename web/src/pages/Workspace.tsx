@@ -526,7 +526,7 @@ export function Workspace() {
 
   return (
     <div className="workspace">
-      <h1>Workspace</h1>
+      <header className="page-head"><h1>Workspace</h1><p className="muted">Encrypted clearing on BSC Testnet, chain 97</p></header>
       {saved && <InFlight step={saved} running={busy} tries={tries} blocked={blocked} onContinue={continueStep} onForget={() => keep(undefined)} />}
       <div aria-live="polite">
         <AsyncNote state={job.state} retry={job.retry} clock={!saved} />
@@ -569,7 +569,7 @@ export function Workspace() {
           <p className="small-text aside-note">Wrapping USDC into cUSDC shows the amount to everyone. Do not wrap the exact sum you are about to deposit. Keep a larger cUSDC balance that you wrapped earlier.</p>
         </section>
 
-        <div className="workspace" style={{ paddingBlock: 0 }}>
+        <div className="sheets">
           {!cycle && (
             <section className="panel" aria-labelledby="cycle-title">
               <h2 id="cycle-title">Clearing cycle</h2>
@@ -585,6 +585,7 @@ export function Workspace() {
                 {idProblem && <p id="cycle-id-problem" className="note failed" role="alert">{idProblem}</p>}
                 <div><button className="button">Show the cycle</button></div>
               </form>
+              <div className="settled-links"><span className="muted small-text">Settled cycles anyone can read:</span>{[1n, 6n, 7n].map((id) => <button type="button" className="pill" key={String(id)} onClick={() => showCycle(id)}>Cycle {String(id)}</button>)}</div>
               {cycleId !== undefined && <p role="status">{loadProblem || `Reading cycle ${cycleId}`}</p>}
             </section>
           )}
@@ -618,7 +619,7 @@ export function Workspace() {
               {cycle.totalsVerified && (
                 <section className="receipt" aria-labelledby="receipt-title">
                   <div className="receipt-head"><div className="receipt-title"><Mark height={34} /><h2 id="receipt-title">Clearing receipt</h2></div><Origin kind="Live" /></div>
-                  <dl>
+                  <dl className="slip">
                     <div><dt>Owed in total</dt><dd>{usdc(cycle.grossTotal)}</dd></div>
                     <div><dt>Cancelled</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>
                     <div className="total"><dt>Settled in cUSDC</dt><dd>{usdc(cycle.netTotal)}</dd></div>

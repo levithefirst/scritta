@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { MAX_AMOUNT, netBooks, parseAmount, PRESETS, type Books } from "../lib/netting";
+import { Tally } from "./Tally";
 import { Origin } from "./ui";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
@@ -51,23 +52,23 @@ export function Sandbox() {
         <h2 id="try-title">Try your own <span className="nowrap">4-company</span> loop</h2>
         <p className="simulated"><Origin kind="Simulated" /> <span>Runs in your browser. Nothing is sent, and nothing here is on-chain.</span></p>
       </div>
-      <div className="row" role="group" aria-label="Example groups">
+      <div className="pills" role="group" aria-label="Example groups">
         {PRESETS.map(({ name }, i) => (
-          <button type="button" key={name} className="button small choice" aria-pressed={preset === i} onClick={() => choose(i)}>{name}</button>
+          <button type="button" key={name} className="pill" aria-pressed={preset === i} onClick={() => choose(i)}>{name}</button>
         ))}
-        <button type="button" className="button small" onClick={() => { setPreset(undefined); setOwes(owes.map((row) => row.map(() => 0))); setTyped({}); }}>Clear all</button>
+        <button type="button" className="pill plain" onClick={() => { setPreset(undefined); setOwes(owes.map((row) => row.map(() => 0))); setTyped({}); }}>Clear all</button>
       </div>
       <p className="muted story">{preset === undefined ? "Your own numbers. Change any amount and the result follows." : PRESETS[preset]!.story}</p>
 
       <div className="sandbox-body">
-        <div className="panel">
+        <div className="cell">
           <table className="books">
-            <caption>Each row owes each column, in cUSDC</caption>
-            <thead><tr><td />{LETTERS.map((letter) => <th scope="col" key={letter}>{letter}</th>)}</tr></thead>
+            <caption>Each row owes each column, in cUSDC. Select any amount to change it.</caption>
+            <thead><tr><td />{LETTERS.map((letter) => <th scope="col" key={letter}>{letter}</th>)}<th scope="col" className="sum">Owes in total</th></tr></thead>
             <tbody>
               {LETTERS.map((from, x) => (
                 <tr key={from}>
-                  <th scope="row">{from}</th>
+                  <th scope="row">{from} <span className="who">{names[x]}</span></th>
                   {LETTERS.map((to, y) => {
                     const text = typed[`${x}${y}`];
                     const bad = text !== undefined && problemWith(text) !== undefined;
@@ -83,6 +84,7 @@ export function Sandbox() {
                       </td>
                     );
                   })}
+                  <td className="sum">{show(owes[x]!.reduce((sum, amount) => sum + amount, 0))}</td>
                 </tr>
               ))}
             </tbody>
@@ -90,23 +92,16 @@ export function Sandbox() {
           {problems.length > 0 && (
             <p id="try-problem" className="note failed" role="alert">{problems.join(" ")} Until then, the result uses the last amount that worked.</p>
           )}
-          <p className="muted small-text">{LETTERS.map((letter, i) => `${letter}: ${names[i]}`).join(", ")}</p>
+          <p className="muted small-text legend">{LETTERS.map((letter, i) => `${letter}: ${names[i]}`).join(", ")}</p>
         </div>
 
-        <div className="panel sandbox-result">
-          <p className="big-number"><output aria-live="polite">{result.saved.toFixed(1)}%</output> <span>less money has to move</span></p>
-          <div className="bar" aria-hidden>
-            <i style={{ width: `${result.saved}%` }} />
-          </div>
-          <dl className="facts">
-            <div><dt>Owed in total</dt><dd>{show(result.gross)}</dd></div>
-            <div><dt>Cancelled by netting</dt><dd>{show(result.cancelled)}</dd></div>
-            <div><dt>Left to settle</dt><dd><strong>{show(result.net)}</strong></dd></div>
-          </dl>
+        <div className="cell sandbox-result">
+          <p className="saved"><output aria-live="polite"><span key={result.saved} className="tick">{result.saved.toFixed(1)}%</span></output> <span>less money has to move</span></p>
+          <Tally gross={result.gross} cancelled={result.cancelled} net={result.net} />
           <h3>Net settlement per company</h3>
-          <dl className="facts">
+          <dl className="facts positions">
             {LETTERS.map((letter, i) => (
-              <div key={letter}><dt>{letter}, {names[i]}</dt><dd className={result.positions[i]! > 0 ? "receives" : ""}>{net(result.positions[i]!)}</dd></div>
+              <div key={letter}><dt>{letter}, {names[i]}</dt><dd className={result.positions[i]! > 0 ? "receives" : ""}><span key={result.positions[i]} className="tick">{net(result.positions[i]!)}</span></dd></div>
             ))}
           </dl>
           <p className="small-text">This page can read your numbers, because you typed them here. On BSC Testnet the contract does the same sums on encrypted numbers, and nobody reads them.</p>

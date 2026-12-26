@@ -13,8 +13,8 @@ About 2 minutes, no wallet needed.
 | --- | --- | --- |
 | 0:00 | Open the [start page](https://scritta.vercel.app/) and click "Run the 4-company demo" | 4 companies, 8 hidden obligations, 120,000 owed in total, then 105,000 cancelled (87.5% saved) and 15,000 settled |
 | 0:30 | Click "Ask Zama to check the totals" on the receipt | Zama's key network decrypts the three totals again, live |
-| 0:50 | Click "See what a competitor sees on BscScan" | Your browser downloads the transactions and finds 0 obligation amounts |
-| 1:20 | Click "Try a fake debt" | The live contract refuses a debt the other side never confirmed |
+| 0:50 | Go to [the competitor check](https://scritta.vercel.app/#competitor) and click "See what a competitor sees on BscScan" | Your browser downloads the transactions and finds 0 obligation amounts |
+| 1:20 | Go to [the fake debt](https://scritta.vercel.app/#fake-debt) and click "Try a fake debt" | The live contract refuses a debt the other side never confirmed |
 | 1:40 | Come back here | The evidence for each criterion |
 
 ## Proof Line
@@ -33,18 +33,6 @@ Open books have a price on-chain. In March 2025 one trader's $521 million Bitcoi
 with its size and the price that would wipe it out, and
 [other traders teamed up in public to push the price there](https://decrypt.co/310220/crypto-traders-hunting-521-million-bitcoin-whale)
 (Decrypt, 17 March 2025). A company that settles its debts on a public chain shows its partners, amounts and weak moments in the same way.
-
-## Screenshots
-
-Real pages, with the numbers from the live contract. The notes were added afterwards.
-
-![Start page with the clearing receipt](docs/screenshots/demo.png)
-
-![What a competitor sees on BscScan](docs/screenshots/competitor.png)
-
-![A fake debt is refused](docs/screenshots/fake-debt.png)
-
-![The workspace of a real cycle](docs/screenshots/workspace.png)
 
 ## Criteria to evidence
 
@@ -97,6 +85,18 @@ KMSVerifier, prints `VERIFY OK`, and exits with code 1 if anything fails.
 
 A KMS proof is a signed answer: Zama's key network decrypts one value that the contract made public, and the
 contract checks the signatures before it believes the answer.
+
+## Screenshots
+
+Real pages, with the numbers from the live contract. The notes were added afterwards.
+
+![Start page with the clearing receipt](docs/screenshots/demo.png)
+
+![What a competitor sees on BscScan](docs/screenshots/competitor.png)
+
+![A fake debt is refused](docs/screenshots/fake-debt.png)
+
+![The workspace of a real cycle](docs/screenshots/workspace.png)
 
 ## Why Zama?
 
@@ -173,7 +173,7 @@ withdrawn without Zama.
 
 ## Public run record
 
-The counter at the top of this page is read from the contract. "Refused" counts entries that were
+The run record at the top of the /judges page is read from the contract. "Refused" counts entries that were
 rejected, did not match, or were never confirmed.
 
 | Cycle | What | Result |

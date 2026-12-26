@@ -6,6 +6,7 @@ import { read, short, usdc } from "../lib/chain";
 import { ReceiptCards } from "../components/ReceiptCards";
 import { ReflowTable } from "../components/ReflowTable";
 import { Sandbox } from "../components/Sandbox";
+import { Tally } from "../components/Tally";
 import { WaitBar } from "../components/WaitBar";
 import { exitTx, FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
 import { fhe } from "../lib/preload";
@@ -53,6 +54,7 @@ const PRIMITIVES = [
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const bringIntoView = (element: Element | null) =>
   element?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "nearest" });
+const BEAT = 950; // ms per step of the demo, so the receipt is there in about 3 seconds
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function RunRecord() {
@@ -91,7 +93,7 @@ function Receipt({ live }: { live?: LiveDemo }) {
         <div className="receipt-title"><Mark height={34} /><h2 id="receipt-title">Clearing receipt</h2></div>
         <Origin kind="Live" />
       </div>
-      <dl>
+      <dl className="slip">
         <div><dt>Owed in total</dt><dd>{usdc(cycle.grossTotal)}</dd></div>
         <div><dt>Cancelled</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>
         <div className="total"><dt>Settled in cUSDC</dt><dd>{usdc(cycle.netTotal)}</dd></div>
@@ -119,9 +121,9 @@ function Receipt({ live }: { live?: LiveDemo }) {
 }
 
 export function Home() {
-  const [view, setView] = useState<View>("companies");
+  const [view, setView] = useState<View>("split");
   const [stage, setStage] = useState<Stage>(0);
-  const [shown, setShown] = useState(0); // how many demo steps are visible
+  const [shown, setShown] = useState(0); // how many demo steps have run, 5 with the receipt
   const demo = useAsync<LiveDemo>();
   const fake = useAsync<string>();
   const inspection = useAsync<Inspection>();
@@ -129,6 +131,7 @@ export function Home() {
   const [playing, setPlaying] = useState(false);
   const figure = useRef<HTMLElement>(null);
 
+  useEffect(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), []);
   useEffect(() => void loadDemo().then(setLive, () => undefined), []);
 
   const play = useCallback(async () => {
@@ -138,7 +141,7 @@ export function Home() {
     setStage(0);
     setShown(1);
     const loaded = demo.run("Reading the cycle from BSC Testnet", loadDemo);
-    const beat = reduced() ? 0 : 1900;
+    const beat = reduced() ? 0 : BEAT;
     await pause(beat);
     setStage(1);
     setShown(2);
@@ -156,7 +159,6 @@ export function Home() {
 
   const inspect = () => {
     bringIntoView(document.getElementById("competitor"));
-    setView("competitor");
     void inspection.run("Downloading the demo's transactions and searching them for amounts", inspectAsCompetitor);
   };
 
@@ -164,60 +166,82 @@ export function Home() {
     <>
       <section className="hero">
         <div className="hero-copy">
-          <p className="quote">"Public Settlement, Private Books"</p>
           <h1>Settle what you owe each other without showing who owed whom.</h1>
           <p className="lead">
-            Scritta lets a group of businesses cancel out the debts they owe each other in a loop, and move only the
-            small leftover, while every amount stays hidden.
+            Scritta cancels the debts that a group of businesses owe each other in a loop, and moves only the small
+            leftover, with every amount hidden.
           </p>
           <div className="row">
             <button type="button" className="button primary" onClick={() => void play()} disabled={playing}>Run the 4-company demo</button>
-            <button type="button" className="button" onClick={inspect}>See what a competitor sees on BscScan</button>
+            <a className="quiet" href="/app">Open the workspace <ArrowRight size={16} aria-hidden /></a>
           </div>
-          <p className="muted small-text">No wallet needed. The demo replays a real run on BSC Testnet.</p>
+          <p className="muted small-text">No wallet needed. It replays a real run on a public test network.</p>
         </div>
 
         <figure className="stage" ref={figure}>
           <div className="switch" role="group" aria-label="Who is looking">
-            <button type="button" aria-pressed={view === "companies"} onClick={() => setView("companies")}>What the companies know</button>
-            <button type="button" aria-pressed={view === "competitor"} onClick={() => setView("competitor")}>What everyone else sees</button>
+            <button type="button" aria-pressed={view === "competitor"} className={view === "companies" ? "" : "seen"} onClick={() => setView(view === "competitor" ? "split" : "competitor")}>What your competitors see</button>
+            <button type="button" aria-pressed={view === "companies"} className={view === "competitor" ? "" : "seen"} onClick={() => setView(view === "companies" ? "split" : "companies")}>What you settle</button>
           </div>
           <Loop view={view} stage={stage} handles={live?.handles} />
+          {view === "competitor" ? (
+            <div className="tally">
+              <div className="tally-bar blind" aria-hidden />
+              <dl>
+                <div><dt>Every amount</dt><dd>encrypted</dd></div>
+                <div><dt>Who owes whom</dt><dd>encrypted</dd></div>
+                <div><dt>Pairs that filed</dt><dd>6 of 6</dd></div>
+              </dl>
+            </div>
+          ) : shown > 0 && stage < 2 ? <Tally gross={120_000} cancelled={0} net={120_000} /> : <Tally gross={120_000} cancelled={105_000} net={15_000} />}
           <figcaption>
-            {view === "companies"
-              ? stage < 2 ? "8 obligations, 120,000 cUSDC. Each company sees only its own lines." : "The loop cancels. 15,000 cUSDC is left to pay."
-              : "Ciphertext handles from BSC Testnet. No amount, no direction."}
+            {view === "competitor" ? (stage >= 2 ? "Every company gets a transfer, so nobody can tell who paid. Only the three totals become public." : "Real codes from the public chain. No amount, and no direction.")
+              : shown > 0 && stage >= 2 ? <>The loop cancels, 87.5% less to pay. {shown > 4 && <a href="#receipt">See the receipt</a>}</>
+              : "8 debts between 4 companies. Each company sees only its own lines."}
           </figcaption>
         </figure>
       </section>
 
-      {shown > 0 && (
-        <section className="run" aria-label="Demo run">
+      <section className="run" id="how-it-clears">
+        <div>
+          <h2>How a group clears its debts</h2>
           <ol className="steps">
-            {STEPS.slice(0, Math.min(shown, 4)).map((step, i) => (
-              <li key={step.title}>
+            {STEPS.map((step, i) => (
+              <li key={step.title} className={shown > i ? "lit" : ""}>
                 <span className="step-number" aria-hidden>{i + 1}</span>
                 <div>
-                  <h2>{step.title} <Origin kind="Recorded" /></h2>
+                  <h3>{step.title}</h3>
                   <p>{step.see}</p>
                   <p className="links">{step.links.map(([label, text]) => <Tx key={label} hash={tx(label)}>{text}</Tx>)}</p>
                 </div>
+                <Origin kind="Recorded" />
               </li>
             ))}
           </ol>
-          <div>
-            <AsyncNote state={demo.state} retry={demo.retry} />
-            {shown > 4 && <Receipt live={live} />}
-          </div>
-        </section>
-      )}
+        </div>
+        <div className="run-receipt" id="receipt">
+          <AsyncNote state={demo.state} retry={demo.retry} />
+          {shown > 4 && live ? <Receipt live={live} /> : (
+            <div className="receipt blank">
+              <div className="receipt-head"><h3>Clearing receipt</h3></div>
+              <dl className="slip" aria-hidden>
+                {["Owed in total", "Cancelled", "Settled in cUSDC"].map((label) => <div key={label}><dt>{label}</dt><dd><i /></dd></div>)}
+              </dl>
+              <p className="muted small-text">Run the demo and this slip fills in with the three totals, read from the contract at that moment.</p>
+              <div><button type="button" className="button" onClick={() => void play()} disabled={playing}>Fill in the receipt</button></div>
+            </div>
+          )}
+        </div>
+      </section>
 
       <Sandbox />
 
       <ReceiptCards />
 
       <section className="block">
+        <div className="editorial">
         <h2>Why clear debts together</h2>
+        <div className="prose">
         <p>
           In this demo the group needs 15,000 in cash instead of 120,000, which is 87.5% less. That is one example, not a
           forecast. Netting between many parties is an old idea with real results: CLS, which settles currency trades for
@@ -231,6 +255,8 @@ export function Home() {
           traders teamed up in public to push the price there</External> (Decrypt, 17 March 2025). A company that settles its debts on a public chain shows its
           partners, its amounts and its weak moments in the same way.
         </p>
+        </div>
+        </div>
         <ReflowTable label="Public chain, trusted clearinghouse and Scritta compared" head={["Question", "Public chain", "Trusted clearinghouse", "Scritta"]} rows={COMPARE} />
       </section>
 
@@ -245,7 +271,7 @@ export function Home() {
           <button type="button" className="button" onClick={inspect} disabled={inspection.state.status === "pending"}>See what a competitor sees on BscScan</button>
           <AsyncNote state={inspection.state} retry={inspection.retry} />
         </div>
-        <div className="ledger" aria-live="polite">
+        <div className="cell" aria-live="polite">
           {inspection.state.status === "done" ? (
             <>
               <div className="ledger-head"><span>{inspection.state.value.transactions} transactions searched</span><Origin kind="Live" /></div>
@@ -278,7 +304,7 @@ export function Home() {
           <button type="button" className="button" disabled={fake.state.status === "pending"} onClick={() => void fake.run("Asking the contract on BSC Testnet", tryFakeDebt)}>Try a fake debt</button>
           <AsyncNote state={fake.state} retry={fake.retry} />
         </div>
-        <div className="ledger" aria-live="polite">
+        <div className="cell" aria-live="polite">
           {fake.state.status === "done" ? (
             <>
               <div className="ledger-head"><span>Cycle {FAKE.cycleId}, entry {FAKE.entryId}</span><Origin kind="Live" /></div>
@@ -307,7 +333,7 @@ export function Home() {
           </p>
           <p>We tested it: the operator opened a cycle and then did nothing more. Company B left with its money.</p>
         </div>
-        <div className="ledger">
+        <div className="cell">
           <div className="ledger-head"><span>Real transactions, both ways out</span><Origin kind="Recorded" /></div>
           <h3>The operator vanished</h3>
           <p className="links">
@@ -329,13 +355,17 @@ export function Home() {
       </section>
 
       <section className="block" id="how">
-        <h2>How it's built</h2>
-        <p>The contract computes on encrypted numbers with Zama's FHEVM. These are the operations it uses.</p>
+        <div className="editorial">
+          <h2>How it's built</h2>
+          <div className="prose">
+            <p>The contract computes on encrypted numbers with Zama's FHEVM. These are the operations it uses.</p>
+            <p>
+              A <strong>KMS proof</strong> is a signed answer: Zama's key network decrypts one value that the contract made
+              public, and the contract checks the signatures before it believes the answer.
+            </p>
+          </div>
+        </div>
         <ul className="primitives">{PRIMITIVES.map(([name, does]) => <li key={name}><code>{name}</code><span>{does}</span></li>)}</ul>
-        <p>
-          A <strong>KMS proof</strong> is a signed answer: Zama's key network decrypts one value that the contract made
-          public, and the contract checks the signatures before it believes the answer.
-        </p>
       </section>
 
       <section className="closing">

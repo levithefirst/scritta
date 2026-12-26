@@ -53,12 +53,21 @@ export async function downloadPng(r: ReceiptRecord) {
   c.fillRect(0, 0, W, H);
   c.fillStyle = "#ffffff";
   c.fillRect(40, 40, W - 80, H - 80);
-  c.fillStyle = "#b8862e";
-  c.fillRect(40, 40, W - 80, 10);
+  const rule = (x: number, y: number, w: number, h: number, color = "#d9d4c8") => {
+    c.fillStyle = color;
+    c.fillRect(x, y, w, h);
+  };
+  // A hairline frame with a brass double rule on top.
+  c.strokeStyle = "#d9d4c8";
+  c.lineWidth = 2;
+  c.strokeRect(41, 41, W - 82, H - 82);
+  rule(40, 40, W - 80, 6, "#b8862e");
+  rule(40, 50, W - 80, 2, "#b8862e");
   const height = 62;
   c.drawImage(mark, M, 92, (mark.width / mark.height) * height, height);
   text("Clearing receipt", M + (mark.width / mark.height) * height + 22, 142, `600 52px ${serif}`);
-  text("Recorded", W - M, 138, `600 28px ${sans}`, "#7d5a18", "right");
+  text(`No. ${r.cycleId}`, W - M, 126, `600 34px ${serif}`, "#7d5a18", "right");
+  text("Recorded", W - M, 160, `500 22px ${sans}`, muted, "right");
   text(`Cycle ${r.cycleId}, ${r.companies} companies, settled ${settledOn(r)}, BSC Testnet (chain 97)`, M, 212, `500 28px ${sans}`, muted);
   const { gross, cancelled, net } = readable(r);
   const rows: [string, string][] = [["Owed in total", gross], [`Cancelled (${savedPercent(r)}% saved)`, cancelled], ["Settled in cUSDC", net]];
@@ -67,8 +76,9 @@ export async function downloadPng(r: ReceiptRecord) {
     const last = i === 2;
     text(label, M, y, `500 32px ${sans}`);
     text(value, W - M, y, `600 ${last ? 72 : 46}px ${serif}`, last ? "#1a6d51" : "#0f1419", "right");
-    c.fillStyle = "#d9d4c8";
-    c.fillRect(M, y + 36, W - 2 * M, 2);
+    // Accountants close a sum with a double line.
+    if (last) [36, 43].forEach((below) => rule(M, y + below, W - 2 * M, 2, "#0f1419"));
+    else rule(M, y + 36, W - 2 * M, 2);
   });
   const facts: [string, string][] = [
     ["KMS proof, checked on-chain", `${r.kmsSignatures} signatures, hash ${r.kmsProofHash}`],
@@ -78,6 +88,7 @@ export async function downloadPng(r: ReceiptRecord) {
   ];
   facts.forEach(([label, value], i) => {
     const y = 692 + i * 100;
+    rule(M, y + 58, W - 2 * M, 1);
     text(label, M, y, `600 24px ${sans}`, muted);
     // Long hashes shrink to the card instead of running over its edge.
     const mono = "ui-monospace, Menlo, Consolas, monospace";

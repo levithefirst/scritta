@@ -42,7 +42,7 @@ export function App() {
   return (
     <>
       <a href="#main" className="skip">Skip to content</a>
-      <header className="site-header">
+      <header className="site-header"><div className="bar">
         <a href="/" className="wordmark" aria-label="Scritta, home"><Mark height={30} />Scritta</a>
         <nav aria-label="Main">
           <a href="/app" aria-current={path === "/app" ? "page" : undefined}>Workspace</a>
@@ -50,7 +50,7 @@ export function App() {
         </nav>
         <span className="network"><span>BSC Testnet</span> <span>chain 97</span></span>
         <ThemeButton />
-      </header>
+      </div></header>
       <main id="main">
         <Suspense fallback={<p className="note pending"><CircleNotch size={18} className="spin" aria-hidden /> Loading</p>}>
           {path === "/" ? <Home /> : path === "/app" ? <Workspace /> : path === "/judges" ? <Judges /> : (
@@ -58,12 +58,13 @@ export function App() {
           )}
         </Suspense>
       </main>
-      <footer className="site-footer">
+      <footer className="site-footer"><div className="bar">
+        <p className="quote">"Public Settlement, Private Books"</p>
         <p><RunRecord /></p>
         <p><External href={addressUrl(CLEARING)}>Contract on BscScan</External></p>
         <p><KeyStatus /></p>
-        <p className="muted">Testnet only. Test tokens have no value.</p>
-      </footer>
+        <p className="muted">BSC Testnet only, chain 97. Test tokens have no value.</p>
+      </div></footer>
     </>
   );
 }

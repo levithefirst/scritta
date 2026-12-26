@@ -4,6 +4,7 @@
 
 Contracts live on BSC Testnet (Chain 97) at [`0x5925...8656`](https://testnet.bscscan.com/address/0x5925ea24eeea5132418286bf679dc37d17738656). [Day-1 gate passed](docs/day1-gate.md).
 Live app: [scritta.vercel.app](https://scritta.vercel.app). Judges page: [scritta.vercel.app/judges](https://scritta.vercel.app/judges).
+Demo video (1:51): https://youtu.be/_-EvT781iE8
 
 ## Judging Quick Start
 

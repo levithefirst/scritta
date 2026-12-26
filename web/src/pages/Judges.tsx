@@ -8,6 +8,7 @@ import { RECEIPTS, savedPercent } from "../lib/receipts";
 import { RunRecord } from "./Home";
 
 const REPO = "https://github.com/levithefirst/scritta/blob/main/";
+const VIDEO = "https://youtu.be/_-EvT781iE8";
 const SITE = "https://scritta.vercel.app";
 const fromSite = (path: string) => (path.startsWith("docs/screenshots/") ? path.slice("docs".length) : path);
 const whole = (units: string) => Number(units) / 1e6;
@@ -66,6 +67,7 @@ export function Judges() {
       </header>
       <div className="frame desk-body dossier-facts">
         <dl className="lines">
+          <div><dt>Video</dt><dd><External href={VIDEO}>Demo video (1:51)</External></dd></div>
           <div><dt>Contract</dt><dd><External href={addressUrl(CLEARING)}><code>{CLEARING}</code></External></dd></div>
           <div><dt>Network</dt><dd>BSC Testnet, chain 97</dd></div>
           <div><dt>Receipt</dt><dd><Tx hash={demo.receiptTx} /></dd></div>

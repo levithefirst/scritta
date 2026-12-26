@@ -1,6 +1,6 @@
 # Scritta
 "Public Settlement, Private Books". Settle circular debts without exposing who owed whom.
-Live app: https://scritta.vercel.app | Demo video (up to 3 min): not recorded yet | Judges page: https://scritta.vercel.app/judges
+Live app: https://scritta.vercel.app | Demo video (1:51): https://youtu.be/_-EvT781iE8 | Judges page: https://scritta.vercel.app/judges
 Built for the BNB Chain Privacy Hackathon, Zama: Confidential Onchain Finance track. Live on BSC Testnet (Chain 97).
 ## Judging Quick Start (about 2 minutes, no wallet needed)
 1. Open the live app and click "Run the 4-company demo". SEE: 4 companies, 8 hidden obligations, 120,000 owed in total.

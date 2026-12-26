@@ -11,6 +11,15 @@ export interface Netting {
   positions: number[]; // above 0 receives, below 0 pays
 }
 
+export const MAX_AMOUNT = 999_999_999;
+
+/** Reads one typed amount. An entry that is not a whole number is undefined, never a different number. */
+export function parseAmount(text: string): number | undefined {
+  const typed = text.trim();
+  if (typed === "") return 0;
+  return /^(\d+|\d{1,3}(,\d{3})+)$/.test(typed) ? Number(typed.replaceAll(",", "")) : undefined;
+}
+
 export function netBooks(owes: Books): Netting {
   const positions = owes.map((row, x) =>
     owes.reduce((sum, other) => sum + other[x]!, 0) - row.reduce((sum, amount) => sum + amount, 0));

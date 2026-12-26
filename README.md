@@ -173,7 +173,7 @@ It is a static site with no server and no secret in it. Hosts must send the head
 two let the browser encrypt with several threads, the others are a content security policy and its helpers.
 `pnpm web` sends the same ones.
 
-`web/e2e/workspace.cjs` plays a whole live cycle through the page. It needs Playwright and a funded testnet key.
+`web/e2e/workspace.cjs` plays a whole live cycle through the page. It needs Playwright and a funded testnet key. `web/e2e/sandbox.cjs` checks the calculator on the home page and needs only Playwright.
 
 ## Threat model
 

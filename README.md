@@ -258,15 +258,15 @@ several cycles.
 
 Novixx, who is not part of this project, tested [scritta.vercel.app](https://scritta.vercel.app) on 26 Dec 2026 with an Android phone on 4G.
 
-| Part | Result |
-| --- | --- |
-| 5-second test: what does it do? | Passed. Answer: "Cancels debts so that payments can be easier" |
-| 4-company loop calculator | Passed |
-| Live reads: the clearing receipt, "See what a competitor sees on BscScan" and "Try a fake debt" | All 3 failed with "HTTP request failed." The page called one third-party node directly and had no other way to the chain |
+| Part | First test | Retest, 12:02 PM WAT, same phone on 4G |
+| --- | --- | --- |
+| 5-second test: what does it do? | PASS. "Cancels debts so that payments can be easier" | Not repeated |
+| 4-company loop calculator | PASS | Not repeated |
+| Live reads: the clearing receipt, "See what a competitor sees on BscScan" and "Try a fake debt" | FAIL. All 3 showed "HTTP request failed." The page called one third-party node directly and had no other way to the chain | PASS. All 3 load. "Yeah. They work fine now" |
 
 **Fix shipped:** the page now asks its own address first, [`/api/rpc`](web/api/rpc.ts), which tries several BSC Testnet nodes in turn. If that
-fails, the page calls [two public nodes](web/src/lib/chain.ts) directly. Batches are half as large, and a failed read says what to do next. Our own checks pass
-on the live site. The tester has not repeated the test yet.
+fails, the page calls [two public nodes](web/src/lib/chain.ts) directly. Batches are half as large, and a failed read says what to do next. The retest ran
+after this fix (commit `cd70ee8`) was live. The tester agreed to be credited as Novixx.
 
 ## Pre-existing work
 
@@ -279,7 +279,7 @@ on the live site. The tester has not repeated the test yet.
 - No mainnet deployment, no real funds and no external audit.
 - cUSDCMock is a test token without value.
 - We do not hide which companies take part. Confidentiality also relies on Zama's coprocessors and KMS nodes working as documented.
-- One outside tester has used it so far, before the fix described in [Outside Tester Verification](#outside-tester-verification).
+- One outside tester has used it so far, on one phone. See [Outside Tester Verification](#outside-tester-verification).
 
 ## License
 

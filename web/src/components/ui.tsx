@@ -1,4 +1,4 @@
-import { ArrowSquareOut, CircleNotch, WarningCircle } from "@phosphor-icons/react";
+import { ArrowSquareOut, Check, CircleNotch, LinkSimple, WarningCircle } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { short, txUrl } from "../lib/chain";
 import { explainContractError } from "../lib/errors";
@@ -27,6 +27,35 @@ export function External({ href, children }: { href: string; children: ReactNode
 export const Tx = ({ hash, children }: { hash: string; children?: ReactNode }) => (
   <External href={txUrl(hash)}>{children ?? <code>{short(hash)}</code>}</External>
 );
+
+export const receiptLink = (cycleId: bigint | number) => `${location.origin}/?cycle=${cycleId}#receipt`;
+
+/** Copies the address that opens one cycle's receipt. If the browser refuses, it shows the address instead. */
+export function CopyReceiptLink({ cycleId }: { cycleId: bigint | number }) {
+  const [state, setState] = useState<"idle" | "copied" | "refused">("idle");
+  useEffect(() => {
+    if (state !== "copied") return;
+    const timer = setTimeout(() => setState("idle"), 2500);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const link = receiptLink(cycleId);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setState("copied");
+    } catch {
+      setState("refused");
+    }
+  };
+  return (
+    <>
+      <button type="button" className="button small" onClick={() => void copy()}>
+        {state === "copied" ? <Check size={16} aria-hidden /> : <LinkSimple size={16} aria-hidden />} {state === "copied" ? "Link copied" : "Copy receipt link"}
+      </button>
+      <span role="status" className={state === "refused" ? "copy-by-hand" : "sr-only"}>{state === "copied" ? "Link copied" : state === "refused" ? `Copy this address: ${link}` : ""}</span>
+    </>
+  );
+}
 
 /** Says how a result came about. Live: read or computed now. Recorded: a past real transaction.
  *  Simulated: worked out in the page, without the chain. */

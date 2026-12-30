@@ -9,6 +9,7 @@ import { RunRecord } from "./Home";
 
 const REPO = "https://github.com/levithefirst/scritta/blob/main/";
 const VIDEO = "https://youtu.be/_-EvT781iE8";
+const SOURCIFY = "https://repo.sourcify.dev/97/0x5925ea24eeea5132418286bf679dc37d17738656";
 const SITE = "https://scritta.vercel.app";
 const fromSite = (path: string) => (path.startsWith("docs/screenshots/") ? path.slice("docs".length) : path);
 const whole = (units: string) => Number(units) / 1e6;
@@ -69,6 +70,9 @@ export function Judges() {
         <dl className="lines">
           <div><dt>Video</dt><dd><External href={VIDEO}>Demo video (1:51)</External></dd></div>
           <div><dt>Contract</dt><dd><External href={addressUrl(CLEARING)}><code>{CLEARING}</code></External></dd></div>
+          <div><dt>Source</dt><dd><External href={SOURCIFY}>Exact match on Sourcify</External></dd></div>
+          <div><dt>Attack it</dt><dd><a href="/#fake-debt">Try a fake debt</a></dd></div>
+          <div><dt>Lineage</dt><dd><a href="#pre-existing-work">Pre-existing work</a></dd></div>
           <div><dt>Network</dt><dd>BSC Testnet, chain 97</dd></div>
           <div><dt>Receipt</dt><dd><Tx hash={demo.receiptTx} /></dd></div>
           <div><dt>Settlement</dt><dd><Tx hash={demo.settlementTx} /></dd></div>

@@ -14,10 +14,14 @@ Contract [`0x5925...8656`](https://testnet.bscscan.com/address/0x5925ea24eeea513
 | Auditor view | PASS | [A granted an auditor its own net](https://testnet.bscscan.com/tx/0xbe980beaf24fe60c0307e2db8ca391eaa966a61ee539a8fc1b452c9ee6fdac43). The auditor read 5,000 payable and was refused C's net, A's gross payables and the A-B entry |
 | Participation bond | PASS | All four companies posted 0.0001 tBNB when they [joined](https://testnet.bscscan.com/tx/0x598c0455bb5a7387610ec99e4c426f20d262a437be2a6ec868f99c21d4278c22) and [got it back](https://testnet.bscscan.com/tx/0x1578bf4e29f5b352f72650ffe99f857fbfd2d31cbd19d616435941d2e802fbaa) after settlement |
 | Threshold proof | PASS | [B asked for a proof that its net payable was at most 12,000](https://testnet.bscscan.com/tx/0x37141d360c8e4cd6ac984d023149d5b26830d3ef892ac904f32a60046c9b9e41), and [one bit was recorded with a KMS proof](https://testnet.bscscan.com/tx/0x0008c7f504ff6a3c639b03013a7d2ce906b7c8919b39bdedd2ee5015f2a23856). Opening the net itself was refused |
-| Amounts visible on BscScan | PASS | 0 obligation amounts found in the calldata and logs of the other 54 transactions. The receipt publishes the 3 totals on purpose |
+| Amounts visible on BscScan | PASS | 0 obligation amounts in 54 of 55 transactions, in calldata and logs. The one left out is the receipt, which publishes the 3 totals on purpose |
 
 Checked again after the run: `pnpm verify-cycle 1` printed `VERIFY OK`, and a second RPC provider
 returned the same status and gas for all 55 transactions. Raw record: [live-gate.json](live-gate.json).
+
+**Why the start page says 44.** "See what a competitor sees on BscScan" repeats this scan in the browser, but only on the 44 transactions that clear debts.
+It leaves out the receipt and 10 setup and operator transactions: the deployment, 4 gas top-ups, 4 token permissions and the operator's refused early close.
+Those 10 are part of the 54 above. Both scans find 0 obligation amounts.
 
 ## Latency and cost
 

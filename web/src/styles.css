@@ -90,6 +90,7 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 :root[data-theme="dark"] .segments button[aria-pressed="true"] { background: #3a3934; }
 .origin { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 0.35rem; font-size: 0.8125rem; font-weight: 500; line-height: 1.4; color: var(--ink); white-space: nowrap; }
 .origin::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--edge); }
+.recommended { font-size: 0.8125rem; font-weight: 500; color: var(--accent); white-space: nowrap; }
 .origin-live::before { border-color: var(--accent); background: var(--accent); }
 
 /* Bands run the full width. Their content keeps to 1200 pixels. */
@@ -176,6 +177,8 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 .receipt .figure span { font: 500 clamp(3.2rem, 5.4vw, 4.25rem)/1.05 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -0.045em; }
 .receipt .figure small { font-size: 1rem; color: var(--muted); }
 .card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; max-width: none; padding-top: 1rem; border-top: var(--rule); font-size: 0.875rem; }
+.card-foot { align-items: center; }
+.copy-by-hand { flex-basis: 100%; overflow-wrap: anywhere; }
 .lines { margin: 0; border-top: var(--rule); }
 .lines > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-block: 0.7rem; border-bottom: var(--rule); }
 .lines dt { color: var(--muted); }

@@ -12,6 +12,13 @@ Built for the BNB Chain Privacy Hackathon, Zama: Confidential Onchain Finance tr
 **Status:** the contracts are live on BSC Testnet at [`0x5925...8656`](https://testnet.bscscan.com/address/0x5925ea24eeea5132418286bf679dc37d17738656) and passed the
 [Day-1 gate](docs/day1-gate.md). The web app is live at [scritta.vercel.app](https://scritta.vercel.app).
 
+**Public links:** [source code](https://github.com/levithefirst/scritta), [verified contract on Sourcify, exact creation and runtime match](https://repo.sourcify.dev/97/0x5925ea24eeea5132418286bf679dc37d17738656), [HackQuest project](https://www.hackquest.io/projects/Scritta), [launch post on X](https://x.com/levithefirst/status/2137157022785081766), [demo video](https://youtu.be/_-EvT781iE8).
+
+**Attack it yourself:** [Try a fake debt](https://scritta.vercel.app/#fake-debt) asks the live contract to accept a debt the other side never confirmed. It refuses.
+More attacks and their answers are in the [threat model](#threat-model).
+
+**Pre-existing work: none of our own.** All code was written for this hackathon, starting 24 Dec 2026. [Packages and contracts we build on](#pre-existing-work).
+
 **Proof Line:** 4 companies enter 8 encrypted obligations totaling 120,000 cUSDC on BSC Testnet; FHE
 cancels 105,000 cUSDC in circular debt (87.5% saved) and settles 15,000 cUSDC net with 0 bilateral
 amounts leaked on BscScan. [Netting](https://testnet.bscscan.com/tx/0xb597ce24f7be03a70ad159813f595b2dd8e2b001251fab2ee17e9f98e424babd), [settlement](https://testnet.bscscan.com/tx/0x1fe73eb139d685a607bc582eecf19331a0d2a35a0309ed2b2b4ed5e0e6c6cca9),
@@ -116,6 +123,20 @@ Six limits to know about:
 - In a cycle with a bond, a refusal opens one bit per company: did it deposit enough. The group agrees to this when it
   opens the cycle. Without a bond, nobody learns who was short.
 
+## Showing an auditor, and sealing the totals
+
+**Show an auditor a limit first.** A company has two ways to prove its position. The workspace recommends the first.
+
+| Way | What becomes known | To whom | When to use it |
+| --- | --- | --- | --- |
+| **Recommended: `proveNetAtMost`** | One signed bit: "my net payable was at most X", yes or no. The net stays encrypted | Everyone, because X and the answer are public | By default, once the cycle has settled. [Asked live](https://testnet.bscscan.com/tx/0x37141d360c8e4cd6ac984d023149d5b26830d3ef892ac904f32a60046c9b9e41), [answered live](https://testnet.bscscan.com/tx/0x0008c7f504ff6a3c639b03013a7d2ce906b7c8919b39bdedd2ee5015f2a23856) |
+| Exception: `grantAuditorView` | The exact net of one cycle | One address, for good | Only when the auditor must have the exact number. [Granted live](https://testnet.bscscan.com/tx/0xbe980beaf24fe60c0307e2db8ca391eaa966a61ee539a8fc1b452c9ee6fdac43) |
+
+**Seal the totals if your group prefers.** Whoever opens a cycle in the [workspace](https://scritta.vercel.app/app) finds "Seal the three totals" in the form. It sends
+`revealTotals = false`: gross, cancelled and net stay encrypted for good, and the cycle has no public receipt. It is off by default, because the public
+receipt is what outsiders can check. Turn it on in small groups, where two companies could combine public totals with their own books. Full cycles with sealed
+totals pass in the [fork tests](contracts/test/fork/LiveToken.fork.t.sol) against the real cUSDCMock. Our live cycles all used public totals.
+
 ## Verify a cycle yourself
 
 ```sh
@@ -165,8 +186,9 @@ pnpm web                             # builds and serves http://localhost:4173
 ```
 
 - `/` runs the demo, a 4-company calculator, the receipt downloads, the competitor view and the fake debt check without a wallet.
-- `/app` is the workspace for a real cycle: join with a bond, file, zero-pad, confirm, net, grant an auditor, deposit, settle, prove a limit, or exit. A step that is under way survives a reload. Testing
+- `/app` is the workspace for a real cycle: join with a bond, file, zero-pad, confirm, net, deposit, settle, prove a limit to an auditor, or exit. The opener can seal the totals. A step that is under way survives a reload. Testing
   alone, your wallet can create practice companies whose keys stay in your browser.
+- `/?cycle=1#receipt` opens the live receipt of one cycle. "Copy receipt link" on the receipt copies that address. Cycles 1, 6 and 7 have a public receipt.
 - `/judges` renders [JUDGES.md](JUDGES.md).
 
 It is a static site plus one small function without secrets, `web/api/rpc.ts`, which passes reads and signed transactions
@@ -175,6 +197,7 @@ two let the browser encrypt with several threads, the others are a content secur
 `pnpm web` sends the same ones.
 
 `web/e2e/workspace.cjs` plays a whole live cycle through the page. It needs Playwright and a funded testnet key. `web/e2e/sandbox.cjs` checks the calculator on the home page and needs only Playwright.
+`web/e2e/receipt-link.cjs` checks the receipt links and the seal toggle, without sending a transaction.
 `node web/e2e/rpc.mjs` checks the function against made-up nodes.
 
 ## Threat model
@@ -188,17 +211,17 @@ two let the browser encrypt with several threads, the others are a content secur
 | A net debtor is short of funds | One encrypted check covers everyone. If it fails, the whole cycle is refused and all deposits can be withdrawn. Who was short stays secret, unless the group chose a bond |
 | The operator closes early to shut someone out | It cannot. Books close early only when every invited company is ready, otherwise after the deadline |
 | The operator disappears or stalls | After each deadline anyone can move the cycle on. After the exit time each company takes back its own deposit, without operator, relayer or KMS. [Done live](https://testnet.bscscan.com/tx/0xd52968541afbffc6aa8e492520c3ecea44765c8aa566a0395081126ae236d481) |
-| Two of 4 companies pool their numbers | With public totals they can work out what the other two owe each other. Open the cycle with `revealTotals` off |
+| Two of 4 companies pool their numbers | With public totals they can work out what the other two owe each other. Open the cycle with "Seal the three totals" on (`revealTotals = false`) |
 | Pair-slot griefing: a company files junk for a pair, so the real entry has no slot | The other side rejects it in one transaction and files its own. One company can file at most 64 times per cycle. A stubborn griefer can still waste time. The bond does not punish that, but invitations do: leave the griefer out of the next cycle |
 | Wrap-boundary trace: a public wrap of 5,000 right before a deposit shows the net | The contract cannot prevent this. The workspace warns about it. Use a cUSDC balance that was wrapped earlier and is larger |
-| An auditor view leaks or is no longer wanted | It covers one net in one cycle and cannot be taken back. Grant it to an address used only for that audit, or use a threshold proof |
+| An auditor view leaks or is no longer wanted | It covers one net in one cycle and cannot be taken back. Use a threshold proof by default. If the exact number is needed, grant it to an address used only for that audit |
 | The operator rushes the funding check so that someone loses its bond | In a bonded cycle, only deposits made after the nets were known count for an early check. Otherwise the check waits for the deadline |
 | Zama's key network goes silent after a refusal | After one day every bond goes back, and deposits never depended on it |
 | An underfunded member blocks a cycle | In a cycle with a bond, the short company loses its bond to the others. Without one, a refused cycle costs the others gas and time |
 
 ## What's next: the road to production
 
-The bond and the mainnet switch are built and tested. The mainnet move itself, the audit and the source verification are open.
+The bond and the mainnet switch are built and tested. The source is [verified on Sourcify](https://repo.sourcify.dev/97/0x5925ea24eeea5132418286bf679dc37d17738656). The mainnet move itself and the audit are open.
 
 **1. A participation bond against griefing. Built, and proven live.** Every company posts the same flat amount of BNB when it
 [joins](https://testnet.bscscan.com/tx/0x34a9fb545ce0e3d3d602cf4b7446e99684e3e516f7f854d68051d925be7ace9b), and [gets it back](https://testnet.bscscan.com/tx/0x428ca6b6c5b98ab9d1783087617c4d98a77660abbb624cf642967d79945f0b25) when the cycle settles or
@@ -249,7 +272,7 @@ several cycles.
 | Mainnet switch against the real 18-decimal USDT and USDC on a mainnet fork | Done: 2 tests, 82 tests in total (78 local + 4 fork) |
 | Coverage by `forge coverage` | Done: 99.4% of lines and all branches in `ScrittaClearing`, all lines and 28 of 32 branches in `ScrittaNetting` |
 | [Slither](https://github.com/crytic/slither) | Run: 55 notes, none from a high-impact detector. Its reentrancy notes point at calls into Zama's own contracts, the rest at deadlines, loops and ignored return values |
-| Source verified on BscScan | Open |
+| Source verified | Done on Sourcify: [exact match of the creation code and the runtime code](https://repo.sourcify.dev/97/0x5925ea24eeea5132418286bf679dc37d17738656) |
 | Contract size | 23,181 of 24,576 bytes, 1,395 left |
 | Independent audit | Open, needed before any real money |
 | Monitoring of Zama's relayer and KMS | [Runbook](docs/runbook.md) written: what to watch, how to spot a stall, how to leave without them. No alarm runs yet |

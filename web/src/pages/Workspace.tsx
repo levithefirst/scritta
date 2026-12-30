@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { formatEther, getAddress, isAddress, parseEther, parseEventLogs, zeroAddress, type Address, type Hex } from "viem";
 import { InFlight } from "../components/InFlight";
-import { AsyncNote, Origin, Tx, useAsync } from "../components/ui";
+import { AsyncNote, CopyReceiptLink, Origin, Tx, useAsync } from "../components/ui";
 import { addPractice, callClearing, connectWallet, getTestMoney, loadPractice, sendGas, type Account } from "../lib/accounts";
 import { abi, CLEARING, CUSDC, ENTRY_STATUS, parseUsdc, PHASES, publicClient, read, short, tokenAbi, usdc, ZERO, type Bond, type Cycle, type Entry, type Position } from "../lib/chain";
 import { fhe, useKeyState } from "../lib/preload";
@@ -110,7 +110,7 @@ function PairForm({ others, nameOf, submitLabel, fixed, busy, onSubmit }: {
 
 function OpenCycle({ me, accounts, busy, go, onOpened }: { me: Account; accounts: Account[]; busy: boolean; go: Go; onOpened: (id: bigint) => void }) {
   const [text, setText] = useState("");
-  const [reveal, setReveal] = useState(true);
+  const [sealTotals, setSealTotals] = useState(false);
   const [bond, setBond] = useState(BOND);
   const [problem, setProblem] = useState("");
   const practice = accounts.map((a) => a.address).join("\n");
@@ -125,7 +125,7 @@ function OpenCycle({ me, accounts, busy, go, onOpened }: { me: Account; accounts
     const wei = parseBond(bond);
     if (wei === undefined) return setProblem("Enter the bond as a plain number of tBNB up to 1, for example 0.0001, or 0 for none.");
     go("Opening the cycle", async () => {
-      const receipt = await callClearing(me, "openCycle", [invited, 86_400, 86_400, 86_400, reveal, wei]);
+      const receipt = await callClearing(me, "openCycle", [invited, 86_400, 86_400, 86_400, !sealTotals, wei]);
       const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: "CycleOpened" }) as unknown as { args: { cycleId: bigint } }[];
       onOpened(event!.args.cycleId);
       return receipt.transactionHash;
@@ -137,13 +137,14 @@ function OpenCycle({ me, accounts, busy, go, onOpened }: { me: Account; accounts
         <label htmlFor="invited">Companies to invite, one address per line</label>
         <textarea id="invited" spellCheck={false} value={text || practice} onChange={(e) => setText(e.target.value)} />
       </div>
-      <label className="check" htmlFor="reveal-totals">
-        <input id="reveal-totals" type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
-        <span>Publish the three totals after settlement</span>
+      <h3>Public or sealed totals</h3>
+      <label className="check" htmlFor="seal-totals">
+        <input id="seal-totals" type="checkbox" checked={sealTotals} aria-describedby="seal-hint" onChange={(e) => setSealTotals(e.target.checked)} />
+        <span>Seal the three totals (<code>revealTotals = false</code>)</span>
       </label>
-      <p className="muted small-text">{reveal
-        ? "Everyone will see the group's total owed, cancelled and settled. In a group of 4, two companies that share their numbers could subtract them and learn what the other two owe each other."
-        : "The totals stay encrypted for good. Nobody can open them, not even the companies, so there will be no public receipt."}</p>
+      <p id="seal-hint" className="muted small-text">{sealTotals
+        ? "Sealed: the totals stay encrypted for good. Nobody can open them, not even the companies, so there will be no public receipt. This cannot be changed later."
+        : "Off: after settlement everyone sees the group's total owed, cancelled and settled, with a public receipt. In a group of 4, two companies that share their numbers could subtract them and learn what the other two owe each other. Seal the totals if that matters to you."}</p>
       <div className="field">
         <label htmlFor="bond">Bond every company posts when it joins (tBNB)</label>
         <input id="bond" inputMode="decimal" autoComplete="off" value={bond} aria-describedby="bond-hint" onChange={(e) => setBond(e.target.value)} />
@@ -573,7 +574,7 @@ export function Workspace() {
           {!cycle && (
             <section className="card" aria-labelledby="cycle-title">
               <h2 id="cycle-title">Clearing cycle</h2>
-              {me ? <OpenCycle me={me} accounts={accounts} busy={busy} go={go} onOpened={showCycle} /> : <p>Connect a wallet to open a cycle, or enter a cycle number to look at one.</p>}
+              {me ? <OpenCycle me={me} accounts={accounts} busy={busy} go={go} onOpened={showCycle} /> : <p>Connect a wallet to open a cycle, or enter a cycle number to look at one. Whoever opens a cycle can seal its three totals, so that they never become public.</p>}
               <form className="form" noValidate onSubmit={(e) => {
                 e.preventDefault();
                 const id = (new FormData(e.currentTarget).get("id") as string).trim();
@@ -603,7 +604,7 @@ export function Workspace() {
                   <div><dt>Companies joined</dt><dd>{cycle.participants.length}</dd></div>
                   <div><dt>Entries confirmed</dt><dd>{String(cycle.confirmedCount)} of {String(cycle.entryCount)}</dd></div>
                   {cycle.phase === PHASE.Open && <div><dt>Ready to close</dt><dd>{cycle.readyCount} of {cycle.invitedCount}</dd></div>}
-                  <div><dt>Totals after settlement</dt><dd>{cycle.revealTotals ? "public" : "sealed"}</dd></div>
+                  <div><dt>Totals after settlement</dt><dd>{cycle.revealTotals ? "public" : "sealed for good"}</dd></div>
                   <div><dt>Bond per company</dt><dd>{cycle.bond > 0n ? `${formatEther(cycle.bond)} tBNB` : "none"}</dd></div>
                   {cycle.phase === PHASE.Open && <div><dt>Open until</dt><dd>{new Date(cycle.submitDeadline * 1000).toLocaleString()}</dd></div>}
                 </dl>
@@ -624,6 +625,7 @@ export function Workspace() {
                     <div><dt>Cancelled</dt><dd>{usdc(cycle.cancelledTotal)}</dd></div>
                     <div className="total"><dt>Settled in cUSDC</dt><dd>{usdc(cycle.netTotal)}</dd></div>
                   </dl>
+                  <div className="row"><CopyReceiptLink cycleId={cycleId!} /></div>
                 </section>
               )}
 
@@ -648,8 +650,8 @@ export function Workspace() {
 
               {joined && cycle.phase === PHASE.Settled && (
                 <section className="card" aria-labelledby="cap-title">
-                  <h2 id="cap-title">Prove a limit, not your net</h2>
-                  <p>Show a bank or a partner that you had to pay at most a sum you choose in this cycle. One signed bit becomes public, yes or no. Your exact net stays encrypted.</p>
+                  <div className="card-head"><h2 id="cap-title">Show an auditor a limit, not your net</h2><span className="recommended">Recommended</span></div>
+                  <p>Start here for an auditor, a bank or a partner. It proves that you had to pay at most a sum you choose in this cycle. One signed bit becomes public, yes or no. Your exact net stays encrypted.</p>
                   <form className="form" noValidate onSubmit={(e) => {
                     e.preventDefault();
                     const limit = cap.trim() ? parseUsdc(cap) : undefined;
@@ -661,7 +663,7 @@ export function Workspace() {
                     <div className="field"><label htmlFor="cap">I paid at most (cUSDC)</label><input id="cap" inputMode="decimal" autoComplete="off" value={cap} aria-invalid={Boolean(capProblem)} aria-describedby="cap-hint" onChange={(e) => { setCap(e.target.value); setCapProblem(""); }} /></div>
                     <p id="cap-hint" className="small-text">The limit is public, and so is a no. Pick one round number well above your net, because several limits together would narrow it down.</p>
                     {capProblem && <p className="note failed" role="alert">{capProblem}</p>}
-                    <div><button className="button" disabled={busy}>Prove this limit</button></div>
+                    <div><button className="button primary" disabled={busy}>Prove this limit</button></div>
                   </form>
                   {(proven[netKey] ?? []).map(([limit, holds]) => (
                     <p key={String(limit)} className="proven"><strong>{holds ? "Proven" : "Not true"}:</strong> net payable at most {usdc(limit)} cUSDC in cycle {String(cycleId)}, signed by Zama's network and recorded on-chain.</p>
@@ -671,7 +673,7 @@ export function Workspace() {
 
               {me && cycle.phase >= PHASE.Funding && state!.positions[cycle.participants[0]!]?.netPayable !== ZERO && (
                 <section className="card" aria-labelledby="auditor-title">
-                  <h2 id="auditor-title">Auditor view</h2>
+                  <h2 id="auditor-title">{joined ? "Exception: open your exact net" : "Auditor view"}</h2>
                   {joined ? (
                     <form className="form" noValidate onSubmit={(e) => {
                       e.preventDefault();
@@ -680,6 +682,7 @@ export function Workspace() {
                       setAuditorProblem(valid ? "" : "Enter the auditor's address, 0x followed by 40 characters.");
                       setGranting(valid ? getAddress(to) : undefined);
                     }}>
+                      <p>{cycle.phase === PHASE.Settled ? "Prove a limit instead if you can: see the card above." : "Most auditors only need a limit. Once the cycle has settled, you can prove one here without opening your net."} Use this only when an auditor must have the exact number.</p>
                       <p>Let one auditor read one number: your own net in cycle {String(cycleId)}. They see no entry, no gross sum, no other company and no other cycle.</p>
                       <div className="field"><label htmlFor="auditor">Auditor's address</label><input id="auditor" value={auditor} autoComplete="off" spellCheck={false} placeholder="0x..." aria-invalid={Boolean(auditorProblem)} aria-describedby={auditorProblem ? "auditor-problem" : undefined} onChange={(e) => { setAuditor(e.target.value); setGranting(undefined); setAuditorProblem(""); }} /></div>
                       {auditorProblem && <p id="auditor-problem" className="note failed" role="alert">{auditorProblem}</p>}

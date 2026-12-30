@@ -6,6 +6,11 @@ Contracts live on BSC Testnet (Chain 97) at [`0x5925...8656`](https://testnet.bs
 Live app: [scritta.vercel.app](https://scritta.vercel.app). Judges page: [scritta.vercel.app/judges](https://scritta.vercel.app/judges).
 Demo video (1:51): https://youtu.be/_-EvT781iE8
 
+Public links: [source code](https://github.com/levithefirst/scritta), [verified contract on Sourcify, exact creation and runtime match](https://repo.sourcify.dev/97/0x5925ea24eeea5132418286bf679dc37d17738656), [HackQuest project](https://www.hackquest.io/projects/Scritta), [launch post on X](https://x.com/levithefirst/status/2137157022785081766).
+
+**Attack it yourself:** [Try a fake debt](https://scritta.vercel.app/#fake-debt) on the live contract.
+**Pre-existing work: none of our own.** All code was written for this hackathon, starting 24 Dec 2026. [Packages and contracts we build on](#pre-existing-work).
+
 ## Judging Quick Start
 
 About 2 minutes, no wallet needed.
@@ -13,8 +18,8 @@ About 2 minutes, no wallet needed.
 | Time | Do | See |
 | --- | --- | --- |
 | 0:00 | Open the [start page](https://scritta.vercel.app/) and click "Run the 4-company demo" | 4 companies, 6 pairs (8 obligations) with hidden amounts, 120,000 owed in total, then 105,000 cancelled (87.5% saved) and 15,000 settled |
-| 0:30 | Click "Ask Zama to check the totals" on the receipt | Zama's key network decrypts the three totals again, live |
-| 0:50 | Go to [the competitor check](https://scritta.vercel.app/#competitor) and click "See what a competitor sees on BscScan" | Your browser downloads the transactions and finds 0 obligation amounts |
+| 0:30 | Click "Ask Zama to check the totals" on [the receipt](https://scritta.vercel.app/?cycle=1#receipt) | Zama's key network decrypts the three totals again, live |
+| 0:50 | Go to [the competitor check](https://scritta.vercel.app/#competitor) and click "See what a competitor sees on BscScan" | Your browser downloads the transactions and finds 0 obligation amounts in the 44 that clear debts |
 | 1:20 | Go to [the fake debt](https://scritta.vercel.app/#fake-debt) and click "Try a fake debt" | The live contract refuses a debt the other side never confirmed |
 | 1:40 | Come back here | The evidence for each criterion |
 
@@ -72,6 +77,10 @@ Recorded means a real past transaction on BSC Testnet. Live means your browser o
 | Only a short company loses its bond | Recorded | [A was short](https://testnet.bscscan.com/tx/0x96730b9e3dc9c39c8bce22ae4d4f5765a6f31e8482d61b12c7ec945636d3d7fb), [A's try to take it back reverted](https://testnet.bscscan.com/tx/0x6f3dca246e0d5c9b715b3d7a63a77510504913b7c3e487aad09a5ddfb7c1afa5), [B got its bond and a third of A's](https://testnet.bscscan.com/tx/0x8b4c74e9956e1552551f9b6c0e153f215997518123fe0ab041ef294f21ca60ed) |
 | Eight companies clear in batches | Recorded | [first netting batch](https://testnet.bscscan.com/tx/0xb8d6f47d665ae3b5d25cdc90ffe4d7c94d62fa1177ec998661dd31f5992880e7), [settlement](https://testnet.bscscan.com/tx/0xaa740498964777fbac26f032dcccd82c5ba17e81de5f424401470e3e2c466de3) |
 | No obligation amount is on-chain in the clear | Recorded and live | [leak scan](docs/day1-gate.md), or "See what a competitor sees on BscScan" on the start page |
+
+**How many transactions were scanned.** The live check on the start page and the gate note count differently, and both find 0 obligation amounts. The [Day-1 gate](docs/day1-gate.md) scanned 54 of
+the 55 transactions of its run, all except the receipt. The start page scans the 44 that clear debts in cycle 1. It leaves out the receipt and 10 setup and operator
+transactions: the deployment, 4 gas top-ups, 4 token permissions and the operator's refused early close.
 
 ## Check the proof yourself
 
@@ -152,6 +161,20 @@ Six limits to know about:
 - In a cycle with a bond, a refusal opens one bit per company: did it deposit enough. The group agrees to this when it
   opens the cycle. Without a bond, nobody learns who was short.
 
+## Showing an auditor, and sealing the totals
+
+**Show an auditor a limit first.** A company has two ways to prove its position. The workspace recommends the first.
+
+| Way | What becomes known | To whom | When to use it |
+| --- | --- | --- | --- |
+| **Recommended: `proveNetAtMost`** | One signed bit: "my net payable was at most X", yes or no. The net stays encrypted | Everyone, because X and the answer are public | By default, once the cycle has settled. [Asked live](https://testnet.bscscan.com/tx/0x37141d360c8e4cd6ac984d023149d5b26830d3ef892ac904f32a60046c9b9e41), [answered live](https://testnet.bscscan.com/tx/0x0008c7f504ff6a3c639b03013a7d2ce906b7c8919b39bdedd2ee5015f2a23856) |
+| Exception: `grantAuditorView` | The exact net of one cycle | One address, for good | Only when the auditor must have the exact number. [Granted live](https://testnet.bscscan.com/tx/0xbe980beaf24fe60c0307e2db8ca391eaa966a61ee539a8fc1b452c9ee6fdac43) |
+
+**Seal the totals if your group prefers.** Whoever opens a cycle in the [workspace](https://scritta.vercel.app/app) finds "Seal the three totals" in the form. It sends
+`revealTotals = false`: gross, cancelled and net stay encrypted for good, and the cycle has no public receipt. It is off by default, because the public
+receipt is what outsiders can check. Turn it on in small groups, where two companies could combine public totals with their own books. Full cycles with sealed
+totals pass in the [fork tests](contracts/test/fork/LiveToken.fork.t.sol) against the real cUSDCMock. Our live cycles all used public totals.
+
 ## Gas and latency
 
 Measured on BSC Testnet on 26 Dec 2026. All 55 transactions are in the [gate report](docs/day1-gate.md).
@@ -222,7 +245,7 @@ opened a cycle and then did nothing. [B deposited](https://testnet.bscscan.com/t
 
 ## What's next: the road to production
 
-The bond and the mainnet switch are built and tested. The mainnet move itself, the audit and the source verification are open.
+The bond and the mainnet switch are built and tested. The source is [verified on Sourcify](https://repo.sourcify.dev/97/0x5925ea24eeea5132418286bf679dc37d17738656). The mainnet move itself and the audit are open.
 
 **1. A participation bond against griefing. Built, and proven live.** Every company posts the same flat amount of BNB when it
 [joins](https://testnet.bscscan.com/tx/0x34a9fb545ce0e3d3d602cf4b7446e99684e3e516f7f854d68051d925be7ace9b), and [gets it back](https://testnet.bscscan.com/tx/0x428ca6b6c5b98ab9d1783087617c4d98a77660abbb624cf642967d79945f0b25) when the cycle settles or
@@ -273,7 +296,7 @@ several cycles.
 | Mainnet switch against the real 18-decimal USDT and USDC on a mainnet fork | Done: 2 tests, 82 tests in total (78 local + 4 fork) |
 | Coverage by `forge coverage` | Done: 99.4% of lines and all branches in `ScrittaClearing`, all lines and 28 of 32 branches in `ScrittaNetting` |
 | [Slither](https://github.com/crytic/slither) | Run: 55 notes, none from a high-impact detector. Its reentrancy notes point at calls into Zama's own contracts, the rest at deadlines, loops and ignored return values |
-| Source verified on BscScan | Open |
+| Source verified | Done on Sourcify: [exact match of the creation code and the runtime code](https://repo.sourcify.dev/97/0x5925ea24eeea5132418286bf679dc37d17738656) |
 | Contract size | 23,181 of 24,576 bytes, 1,395 left |
 | Independent audit | Open, needed before any real money |
 | Monitoring of Zama's relayer and KMS | [Runbook](docs/runbook.md) written: what to watch, how to spot a stall, how to leave without them. No alarm runs yet |
@@ -283,7 +306,7 @@ The [threat model](README.md#threat-model) is in the README.
 ## Pre-existing work
 
 - All code in this repository was written for this hackathon, starting 24 Dec 2026. No code comes from an earlier project.
-- Third-party packages: Zama's `@fhevm/solidity`, `@fhevm/forge` and `@zama-fhe/sdk`, plus `viem` and `forge-std`.
+- Third-party packages: Zama's `@fhevm/solidity`, `@fhevm/forge` and `@zama-fhe/sdk`, plus `viem`, `forge-std`, `react`, `vite`, `marked`, Phosphor icons, and the Inter and Source Serif 4 fonts.
 - Third-party contracts used on BSC Testnet: Zama's FHEVM stack and cUSDCMock.
 
 ## What we do not claim

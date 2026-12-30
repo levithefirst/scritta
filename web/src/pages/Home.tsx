@@ -1,13 +1,13 @@
 import { Check, LockSimple, Prohibit } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { ClearingDesk, type Stage, type View } from "../components/ClearingDesk";
-import { AsyncNote, External, Origin, Tx, useAsync } from "../components/ui";
-import { read, short, usdc } from "../lib/chain";
+import { AsyncNote, CopyReceiptLink, External, Origin, receiptLink, Tx, useAsync } from "../components/ui";
+import { read, short, usdc, type Cycle } from "../lib/chain";
 import { ReceiptCards } from "../components/ReceiptCards";
 import { ReflowTable } from "../components/ReflowTable";
 import { Sandbox } from "../components/Sandbox";
 import { WaitBar } from "../components/WaitBar";
-import { exitTx, FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
+import { DEMO_CYCLE, exitTx, FAKE, inspectAsCompetitor, loadDemo, RUN, tryFakeDebt, tx, type Inspection, type LiveDemo } from "../lib/demo";
 import { fhe } from "../lib/preload";
 
 const STEPS: { title: string; see: string; links: [string, string][] }[] = [
@@ -34,12 +34,13 @@ const STEPS: { title: string; see: string; links: [string, string][] }[] = [
 ];
 const CHECK_STAGES = ["Load", "KMS proof", "Compare"] as const;
 const GRANT = "A grants an auditor view of its own net";
+const LIMIT = "B asks for a proof that its net was at most 12,000";
 const COMPARE = [
   ["Who sees your amounts", "Everyone", "The operator of the clearinghouse", "Only the two sides of each debt"],
   ["Who does the netting", "Anyone, on open books", "The operator, on books it can read", "The contract, on encrypted books"],
   ["If someone invents a debt", "Anyone can check it, and read it", "You trust the operator to catch it", "It counts only if the other side confirms"],
   ["If the operator stops", "The contract keeps running", "You wait for the operator", "You take your deposit back yourself"],
-  ["Showing an auditor", "Everyone sees everything", "The operator writes a report", <>You open your own net, and only that. <Tx hash={tx(GRANT)}>A live grant</Tx></>],
+  ["Showing an auditor", "Everyone sees everything", "The operator writes a report", <>You prove a limit with one public bit, and your net stays closed. <Tx hash={tx(LIMIT)}>A live proof</Tx> Only if they need the exact number, you open your own net. <Tx hash={tx(GRANT)}>A live grant</Tx></>],
 ];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const bringIntoView = (element: Element | null) =>
@@ -57,24 +58,36 @@ export function RunRecord() {
   return <span>{String(runs)} clearing {runs === 1n ? "run" : "runs"}, {String(refused)} fake or wrong debts refused</span>;
 }
 
-function Receipt({ live, load }: { live?: LiveDemo; load: ReturnType<typeof useAsync<LiveDemo>> }) {
+/** The cycle in a shared link such as /?cycle=6#receipt. The demo's own cycle needs no second read. */
+function linkedCycle(): bigint | undefined {
+  const id = new URLSearchParams(location.search).get("cycle") ?? "";
+  return /^[1-9]\d{0,17}$/.test(id) && BigInt(id) !== DEMO_CYCLE ? BigInt(id) : undefined;
+}
+
+async function loadReceipt(id: bigint): Promise<Cycle> {
+  const cycle = await read<Cycle>("getCycle", [id]);
+  if (!cycle.totalsVerified) throw new Error(`Cycle ${id} has no public receipt. It may not exist, not be settled yet, or keep its totals sealed.`);
+  return cycle;
+}
+
+function Receipt({ id, cycle, load, onDemo }: { id: bigint; cycle?: Cycle; load: Pick<ReturnType<typeof useAsync<unknown>>, "state" | "retry">; onDemo?: () => void }) {
   const verify = useAsync<bigint[]>();
   const [at, setAt] = useState(0);
   const [tries, setTries] = useState(1);
-  const cycle = live?.cycle;
   if (!cycle) {
     return (
       <div className="card receipt" id="receipt">
         <h3>Clearing receipt</h3>
         {load.state.status === "failed"
           ? <AsyncNote state={load.state} retry={load.retry} />
-          : <p className="small-text" role="status">Reading cycle {RUN.cycleId} from BSC Testnet</p>}
+          : <p className="small-text" role="status">Reading cycle {String(id)} from BSC Testnet</p>}
+        {onDemo && load.state.status === "failed" && <div><button type="button" className="button small" onClick={onDemo}>Show the demo receipt</button></div>}
       </div>
     );
   }
   const share = new URL("https://x.com/intent/tweet");
-  share.searchParams.set("text", `4 companies owed each other ${usdc(cycle.grossTotal)} cUSDC in a loop.\n\nScritta cancelled ${usdc(cycle.cancelledTotal)} of it on encrypted books and settled ${usdc(cycle.netTotal)}. Nobody outside saw who owed whom.\n\nBuilt with @zama on @BNBCHAIN testnet. #ZamaDeveloperProgram`);
-  share.searchParams.set("url", `${location.origin}/`);
+  share.searchParams.set("text", `${cycle.participants.length} companies owed each other ${usdc(cycle.grossTotal)} cUSDC in a loop.\n\nScritta cancelled ${usdc(cycle.cancelledTotal)} of it on encrypted books and settled ${usdc(cycle.netTotal)}. Nobody outside saw who owed whom.\n\nBuilt with @zama on @BNBCHAIN testnet. #ZamaDeveloperProgram`);
+  share.searchParams.set("url", receiptLink(id));
   const check = () => verify.run("Asking Zama's network. This usually takes a few seconds and can take up to 160.", async () => {
     setAt(0);
     setTries(1);
@@ -104,7 +117,7 @@ function Receipt({ live, load }: { live?: LiveDemo; load: ReturnType<typeof useA
       {verify.state.status === "done" && (
         <p className="note good"><Check size={18} aria-hidden /><span>Zama's network decrypted the same three totals and signed them.</span></p>
       )}
-      <p className="card-foot"><span>Cycle {RUN.cycleId}, read just now</span><External href={share.href}>Share to X</External></p>
+      <div className="card-foot"><span>Cycle {String(id)}, read just now</span><External href={share.href}>Share to X</External><CopyReceiptLink cycleId={id} /></div>
     </section>
   );
 }
@@ -117,16 +130,26 @@ export function Home() {
   const fake = useAsync<string>();
   const inspection = useAsync<Inspection>();
   const [live, setLive] = useState<LiveDemo>();
+  const linked = useAsync<Cycle>();
+  const [linkedId, setLinkedId] = useState(linkedCycle);
   const [playing, setPlaying] = useState(false);
   const figure = useRef<HTMLElement>(null);
   const netting = useRef<number>(undefined);
 
   useEffect(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), []);
   useEffect(() => void demo.run("Reading the cycle from BSC Testnet", loadDemo), [demo.run]);
+  useEffect(() => void (linkedId && linked.run(`Reading cycle ${linkedId} from BSC Testnet`, () => loadReceipt(linkedId))), [linkedId, linked.run]);
   // Every way of loading ends here, "Try again" included. An old result stays on the page while a new one loads.
   useEffect(() => { if (demo.state.status === "done") setLive(demo.state.value); }, [demo.state]);
 
+  // The demo always tells the story of its own cycle, so a receipt from a shared link makes way for it.
+  const showDemoReceipt = () => {
+    if (!linkedId) return;
+    setLinkedId(undefined);
+    history.replaceState(null, "", location.pathname);
+  };
   const play = async () => {
+    showDemoReceipt();
     clearTimeout(netting.current);
     setPlaying(true);
     bringIntoView(figure.current);
@@ -187,7 +210,9 @@ export function Home() {
           </ol>
           <p className="table-note"><Origin kind="Recorded" /> Every link opens the real transaction on BscScan.</p>
         </div>
-        <div className="sticky"><Receipt live={live} load={demo} /></div>
+        <div className="sticky">{linkedId
+          ? <Receipt key="linked" id={linkedId} cycle={linked.state.status === "done" ? linked.state.value : undefined} load={linked} onDemo={showDemoReceipt} />
+          : <Receipt key="demo" id={DEMO_CYCLE} cycle={live?.cycle} load={demo} />}</div>
       </section>
 
       <Sandbox />
@@ -211,7 +236,7 @@ export function Home() {
         <div className="card" aria-live="polite">
           {inspection.state.status === "done" ? (
             <>
-              <div className="card-head"><span>{inspection.state.value.transactions} transactions searched</span><Origin kind="Live" /></div>
+              <div className="card-head"><span>{inspection.state.value.transactions} onchain transactions scanned</span><Origin kind="Live" /></div>
               <p className="big-number">{inspection.state.value.found} <span>obligation amounts visible</span></p>
               <dl className="raw">
                 <div><dt>Sent by</dt><dd><code>{short(inspection.state.value.sample.from, 10, 6)}</code></dd></div>
@@ -219,6 +244,7 @@ export function Home() {
                 <div><dt>They owe</dt><dd><code>{short(inspection.state.value.sample.handles[1]!, 12, 6)}</code></dd></div>
               </dl>
               <p className="pill-links"><Tx hash={inspection.state.value.sample.hash}>Open this entry on BscScan</Tx></p>
+              <p className="muted small-text">These are the transactions that clear debts in cycle {RUN.cycleId}. Left out: the receipt, which publishes the three totals on purpose, and {RUN.transactions.length - inspection.state.value.transactions - 1} setup and operator transactions. The <External href="https://github.com/levithefirst/scritta/blob/main/docs/day1-gate.md">Day-1 gate</External> scanned those too: 0 amounts in {RUN.transactions.length - 1} of {RUN.transactions.length}.</p>
               <p className="muted small-text">What is public: which companies joined, which pairs filed, and whether both sides agreed.</p>
             </>
           ) : (
